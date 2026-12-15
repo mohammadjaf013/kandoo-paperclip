@@ -8,6 +8,7 @@ import {
   type RakazoConnection,
   type RakazoMessage,
   type RakazoRun,
+  type RakazoRunStatus,
 } from "./rakazo-client.js";
 import { PaperclipApi, type PaperclipComment, type PaperclipIssue } from "./paperclip-api.js";
 import { buildBotMessage, parseBotReply, type Disposition } from "./prompt.js";
@@ -120,8 +121,23 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   const seen = new Set<string>();
   const replies: RakazoMessage[] = [];
   let run: RakazoRun | null = null;
+  let status: RakazoRunStatus | null = null;
   let threadId: string | null = null;
-  let finishedWithoutTrace = 0;
+  let unknownPolls = 0;
+
+  const collect = async () => {
+    const snap = await rakazo.thread(space.id, bot.id);
+    threadId = snap.threadId;
+    for (const m of snap.messages) {
+      if (m.role !== "bot" || m.seq <= sent.seq || seen.has(m.id)) continue;
+      if (m.runId && m.runId !== sent.runId) continue;
+      seen.add(m.id);
+      replies.push(m);
+      const t = messageText(m);
+      if (t) await log(t);
+    }
+    run = findRun(sent.runId, snap) ?? run;
+  };
 
   while (true) {
     if (ctx.signal?.aborted) {
@@ -138,26 +154,22 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         errorCode: "timeout",
       };
     }
-    const snap = await rakazo.thread(space.id, bot.id);
-    threadId = snap.threadId;
-    for (const m of snap.messages) {
-      if (m.role !== "bot" || m.seq <= sent.seq || seen.has(m.id)) continue;
-      if (m.runId && m.runId !== sent.runId) continue;
-      seen.add(m.id);
-      replies.push(m);
-      const t = messageText(m);
-      if (t) await log(t);
+    await collect();
+    const summary = await rakazo.runStatus(space.id, sent.runId).catch(() => null);
+    status = summary?.status ?? (run as RakazoRun | null)?.status ?? null;
+    if (status && (isTerminalRunStatus(status) || status === "waiting_input")) {
+      await collect(); // the last message can land with the status change
+      break;
     }
-    run = findRun(sent.runId, snap) ?? run;
-    if (run && (isTerminalRunStatus(run.status) || run.status === "waiting_input")) break;
-    // The run left the thread's active list without us seeing its end state: it finished.
-    if (!findRun(sent.runId, snap) && replies.length > 0 && ++finishedWithoutTrace >= 2) break;
+    // Neither list knows the run any more but its reply is here: it finished.
+    if (!status && replies.length > 0 && ++unknownPolls >= 3) break;
     await sleep(cfg.pollMs, ctx.signal);
   }
 
   const reply = replies.map(messageText).filter(Boolean).join("\n\n").trim();
-  const failed = run?.status === "failed" || run?.status === "cancelled";
-  const waiting = run?.status === "waiting_input";
+  const finalRun = run as RakazoRun | null;
+  const failed = status === "failed" || status === "cancelled";
+  const waiting = status === "waiting_input";
   const { body, disposition } = parseBotReply(reply, waiting ? "blocked" : "in_review");
 
   // 5. Write the answer back on the issue.
@@ -189,13 +201,13 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     signal: null,
     timedOut: false,
     provider: "rakazo",
-    model: run?.modelId ?? null,
+    model: finalRun?.modelId ?? null,
     summary: body.slice(0, 2000) || null,
     sessionParams: { spaceId: space.id, botId: bot.id, threadId },
     sessionDisplayId: `${space.name}/${bot.name}`,
     resultJson: {
       rakazoRunId: sent.runId,
-      rakazoStatus: run?.status ?? "unknown",
+      rakazoStatus: status ?? "unknown",
       spaceId: space.id,
       botId: bot.id,
       threadId,
@@ -208,8 +220,8 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     return {
       ...base,
       exitCode: 1,
-      errorMessage: run?.error ?? `Rakazo run ${run?.status}`,
-      errorCode: `rakazo_run_${run?.status}`,
+      errorMessage: finalRun?.error ?? `Rakazo run ${status}`,
+      errorCode: `rakazo_run_${status}`,
     };
   }
   return { ...base, exitCode: 0 };

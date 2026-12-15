@@ -44,6 +44,11 @@ function fakeRakazo({ reply, finalStatus = "completed" }) {
         if (done) messages.push({ id: "m1", seq: 11, role: "bot", runId: "r1", blocks: [{ kind: "text", text: reply }], createdAt: "x" });
         return { body: { json: { threadId: "th1", cursor: 11, messages, run, activeRuns: done ? [] : [run] } } };
       }
+      case "/rpc/runs/list": {
+        const done = state.polls >= 2;
+        const want = done ? "recent" : "active";
+        return { body: { json: { runs: body.json.filter === want ? [{ runId: "r1", botId: "b1", threadId: "th1", status: done ? finalStatus : "running" }] : [] } } };
+      }
       case "/rpc/threads/stop":
         return { body: { json: {} } };
     }

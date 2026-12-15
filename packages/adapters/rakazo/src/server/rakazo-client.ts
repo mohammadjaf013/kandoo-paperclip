@@ -44,6 +44,15 @@ export interface RakazoRun {
   completedAt: string | null;
 }
 
+export interface RakazoRunSummary {
+  runId: string;
+  botId: string;
+  threadId: string;
+  status: RakazoRunStatus;
+  agentMessage?: string | null;
+  updatedAt?: string;
+}
+
 export interface RakazoMessageBlock {
   kind: string;
   text?: string;
@@ -176,6 +185,19 @@ export class RakazoClient {
 
   async thread(spaceId: string, botId: string): Promise<RakazoThreadSnapshot> {
     return this.rpc<RakazoThreadSnapshot>("threads/get", { botId }, spaceId);
+  }
+
+  /**
+   * A run's status from the runs list (active first, then recent). threads/get does not reliably
+   * carry a finished run, so this is the source of truth for when a run is over.
+   */
+  async runStatus(spaceId: string, runId: string): Promise<RakazoRunSummary | null> {
+    for (const filter of ["active", "recent"] as const) {
+      const out = await this.rpc<{ runs: RakazoRunSummary[] }>("runs/list", { filter }, spaceId);
+      const hit = out?.runs?.find((r) => r.runId === runId);
+      if (hit) return hit;
+    }
+    return null;
   }
 
   async stop(spaceId: string, botId: string): Promise<void> {

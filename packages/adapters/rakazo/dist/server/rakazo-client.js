@@ -90,6 +90,19 @@ export class RakazoClient {
     async thread(spaceId, botId) {
         return this.rpc("threads/get", { botId }, spaceId);
     }
+    /**
+     * A run's status from the runs list (active first, then recent). threads/get does not reliably
+     * carry a finished run, so this is the source of truth for when a run is over.
+     */
+    async runStatus(spaceId, runId) {
+        for (const filter of ["active", "recent"]) {
+            const out = await this.rpc("runs/list", { filter }, spaceId);
+            const hit = out?.runs?.find((r) => r.runId === runId);
+            if (hit)
+                return hit;
+        }
+        return null;
+    }
     async stop(spaceId, botId) {
         await this.rpc("threads/stop", { botId }, spaceId).catch(() => undefined);
     }

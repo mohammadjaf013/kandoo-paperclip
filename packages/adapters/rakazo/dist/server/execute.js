@@ -88,8 +88,25 @@ export async function execute(ctx) {
     const seen = new Set();
     const replies = [];
     let run = null;
+    let status = null;
     let threadId = null;
-    let finishedWithoutTrace = 0;
+    let unknownPolls = 0;
+    const collect = async () => {
+        const snap = await rakazo.thread(space.id, bot.id);
+        threadId = snap.threadId;
+        for (const m of snap.messages) {
+            if (m.role !== "bot" || m.seq <= sent.seq || seen.has(m.id))
+                continue;
+            if (m.runId && m.runId !== sent.runId)
+                continue;
+            seen.add(m.id);
+            replies.push(m);
+            const t = messageText(m);
+            if (t)
+                await log(t);
+        }
+        run = findRun(sent.runId, snap) ?? run;
+    };
     while (true) {
         if (ctx.signal?.aborted) {
             await rakazo.stop(space.id, bot.id);
@@ -105,30 +122,22 @@ export async function execute(ctx) {
                 errorCode: "timeout",
             };
         }
-        const snap = await rakazo.thread(space.id, bot.id);
-        threadId = snap.threadId;
-        for (const m of snap.messages) {
-            if (m.role !== "bot" || m.seq <= sent.seq || seen.has(m.id))
-                continue;
-            if (m.runId && m.runId !== sent.runId)
-                continue;
-            seen.add(m.id);
-            replies.push(m);
-            const t = messageText(m);
-            if (t)
-                await log(t);
-        }
-        run = findRun(sent.runId, snap) ?? run;
-        if (run && (isTerminalRunStatus(run.status) || run.status === "waiting_input"))
+        await collect();
+        const summary = await rakazo.runStatus(space.id, sent.runId).catch(() => null);
+        status = summary?.status ?? run?.status ?? null;
+        if (status && (isTerminalRunStatus(status) || status === "waiting_input")) {
+            await collect(); // the last message can land with the status change
             break;
-        // The run left the thread's active list without us seeing its end state: it finished.
-        if (!findRun(sent.runId, snap) && replies.length > 0 && ++finishedWithoutTrace >= 2)
+        }
+        // Neither list knows the run any more but its reply is here: it finished.
+        if (!status && replies.length > 0 && ++unknownPolls >= 3)
             break;
         await sleep(cfg.pollMs, ctx.signal);
     }
     const reply = replies.map(messageText).filter(Boolean).join("\n\n").trim();
-    const failed = run?.status === "failed" || run?.status === "cancelled";
-    const waiting = run?.status === "waiting_input";
+    const finalRun = run;
+    const failed = status === "failed" || status === "cancelled";
+    const waiting = status === "waiting_input";
     const { body, disposition } = parseBotReply(reply, waiting ? "blocked" : "in_review");
     // 5. Write the answer back on the issue.
     if (api && issue && cfg.writeBack && !failed) {
@@ -163,13 +172,13 @@ export async function execute(ctx) {
         signal: null,
         timedOut: false,
         provider: "rakazo",
-        model: run?.modelId ?? null,
+        model: finalRun?.modelId ?? null,
         summary: body.slice(0, 2000) || null,
         sessionParams: { spaceId: space.id, botId: bot.id, threadId },
         sessionDisplayId: `${space.name}/${bot.name}`,
         resultJson: {
             rakazoRunId: sent.runId,
-            rakazoStatus: run?.status ?? "unknown",
+            rakazoStatus: status ?? "unknown",
             spaceId: space.id,
             botId: bot.id,
             threadId,
@@ -181,8 +190,8 @@ export async function execute(ctx) {
         return {
             ...base,
             exitCode: 1,
-            errorMessage: run?.error ?? `Rakazo run ${run?.status}`,
-            errorCode: `rakazo_run_${run?.status}`,
+            errorMessage: finalRun?.error ?? `Rakazo run ${status}`,
+            errorCode: `rakazo_run_${status}`,
         };
     }
     return { ...base, exitCode: 0 };
