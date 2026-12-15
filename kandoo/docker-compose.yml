@@ -57,6 +57,7 @@ services:
       - paperclip-data:/paperclip
       - ../packages/adapters/rakazo:/opt/kandoo/adapters/rakazo:ro
       - ./register-adapters.mjs:/opt/kandoo/register-adapters.mjs:ro
+      - ./pilot-brand.mjs:/opt/kandoo/pilot-brand.mjs:ro
     networks: [default, rakazo]
     depends_on:
       paperclip-db:

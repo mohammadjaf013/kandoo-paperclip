@@ -17,7 +17,15 @@ docker compose --env-file ../../kandoo/.env up -d   # http://localhost:3200
 ./bootstrap-admin.sh                                  # open the printed invite link
 ```
 
-Then: create a company per brand (e.g. Mayava), add an agent with adapter **Rakazo bot**, pick the
+Then build a brand's team from its Rakazo Space in one command (company, one agent per bot with
+the lead bot on top, and a starter task for the lead):
+
+```sh
+docker compose exec -e BOARD_EMAIL=you@example.com -e BOARD_PASSWORD=... paperclip \
+  node /opt/kandoo/pilot-brand.mjs Mayava
+```
+
+Or by hand: create a company per brand (e.g. Mayava), add an agent with adapter **Rakazo bot**, pick the
 Space and bot, and assign it an issue. The bot's answer comes back as a comment and the issue moves
 to the status the bot asked for.
 
