@@ -38,7 +38,13 @@ own tools → its answer comes back as a comment and the issue moves to `done`, 
 
 ## Limits
 
-- The Paperclip UI is English: upstream's `fa` locale has 3 strings and no language switch.
+- Persian panel: upstream's `fa` locale has 3 strings and no switch, so `kandoo/ui-fa/` adds a layer
+  at container start (`install.mjs` patches the image's built `index.html`): about 850 UI strings plus
+  patterns for dynamic labels ("5m ago", "Chat with X"), Vazirmatn font, right-to-left. Text people and
+  bots write is never touched. Admin-only pages (experimental flags, the app/connector catalogue,
+  skill descriptions) stay partly English. `PAPERCLIP_UI_LOCALE=en` turns it off,
+  `PAPERCLIP_UI_DIR=ltr` keeps Persian text in a left-to-right layout. To add a translation, put the
+  exact English text in `kandoo/ui-fa/fa.json` and restart the container.
   Content (tasks, bot answers, review cards) is Persian.
 - Paperclip budgets see no spend: Rakazo does not report per-run cost. Spend limits and the kill
   switch stay in Kandoo's gateway.

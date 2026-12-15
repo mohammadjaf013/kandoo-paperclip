@@ -30,7 +30,7 @@ services:
     # adapter, so no 16 GB rebuild is needed and upgrading is a tag change. To run this fork's own
     # server code instead, build with docker/docker-compose.yml (the full upstream Dockerfile).
     image: ghcr.io/paperclipai/paperclip:${PAPERCLIP_IMAGE_TAG:-2026.1214.0}
-    command: ["sh", "-c", "node /opt/kandoo/register-adapters.mjs && exec node server/dist-runtime/index.mjs"]
+    command: ["sh", "-c", "node /opt/kandoo/register-adapters.mjs && node /opt/kandoo/ui-fa/install.mjs && exec node server/dist-runtime/index.mjs"]
     restart: unless-stopped
     pids_limit: 2048
     stop_grace_period: 90s
@@ -52,6 +52,9 @@ services:
       PAPERCLIP_AUTH_DISABLE_SIGN_UP: ${PAPERCLIP_DISABLE_SIGN_UP:-false}
       # The adapter writes bots' answers back through the API from inside the container.
       PAPERCLIP_API_URL: http://localhost:3100
+      # Persian panel (fa, right-to-left). en turns it off; PAPERCLIP_UI_DIR=ltr keeps left-to-right.
+      PAPERCLIP_UI_LOCALE: ${PAPERCLIP_UI_LOCALE:-fa}
+      PAPERCLIP_UI_DIR: ${PAPERCLIP_UI_DIR:-rtl}
       PAPERCLIP_ADMIN_EMAIL: ${PAPERCLIP_ADMIN_EMAIL:-}
       PAPERCLIP_ADMIN_PASSWORD: ${PAPERCLIP_ADMIN_PASSWORD:-}
       # Rakazo: the same owner login Kandoo's rakazo-link uses.
@@ -70,6 +73,7 @@ services:
       - ../packages/adapters/rakazo:/opt/kandoo/adapters/rakazo:ro
       - ./register-adapters.mjs:/opt/kandoo/register-adapters.mjs:ro
       - ./brands.mjs:/opt/kandoo/brands.mjs:ro
+      - ./ui-fa:/opt/kandoo/ui-fa:ro
     networks: [default, rakazo]
     depends_on:
       paperclip-db:
