@@ -1,6 +1,9 @@
 packages:
   - packages/*
   - packages/adapters/*
+  # Kandoo's Rakazo adapter is a standalone external adapter with no dependencies; it is mounted
+  # into the server image, not installed, so it stays out of the lockfile.
+  - "!packages/adapters/rakazo"
   - packages/plugins/*
   # Keep sandbox-provider plugins installable as standalone packages without
   # forcing root pnpm-lock.yaml churn for their third-party deps.

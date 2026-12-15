@@ -1,0 +1,25 @@
+/* Kandoo: Persian font for the Paperclip UI (Vazirmatn, SIL OFL 1.1, see Vazirmatn-OFL.txt). */
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/kandoo/Vazirmatn.woff2") format("woff2-variations"), url("/kandoo/Vazirmatn.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+}
+html[lang="fa"], html[lang="fa"] body, html[lang="fa"] button, html[lang="fa"] input,
+html[lang="fa"] select, html[lang="fa"] textarea {
+  font-family: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+}
+html[lang="fa"] code, html[lang="fa"] pre, html[lang="fa"] kbd, html[lang="fa"] .font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+/* Mixed Persian/English text (task titles, bot replies, the composer): each paragraph takes the
+   direction of its first letter, so Persian reads right-to-left and English stays left-to-right. */
+html[lang="fa"] :is(h1, h2, h3, h4, p, li, blockquote, td, th, textarea, input, [contenteditable], .ProseMirror > *) {
+  unicode-bidi: plaintext;
+}
