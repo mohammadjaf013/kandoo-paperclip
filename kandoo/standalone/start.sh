@@ -7,6 +7,9 @@
 #   BRANDS         comma-separated brand names, e.g. "Mayava,Plexit"
 #   KANDOO_HOST    the address you open in the browser (default localhost)
 set -euo pipefail
+# Git Bash on Windows rewrites arguments that look like Unix paths (/opt/... -> C:/Program Files/Git/opt/...)
+# before they reach docker. These turn that off; elsewhere they do nothing.
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 cd "$(dirname "$0")"
 touch .env
 hex() { openssl rand -hex "$1" 2>/dev/null || head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
