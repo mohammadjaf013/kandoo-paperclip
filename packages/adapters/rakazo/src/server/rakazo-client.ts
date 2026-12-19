@@ -96,6 +96,9 @@ export const isTerminalRunStatus = (status: RakazoRunStatus) => TERMINAL.has(sta
 // One session per Rakazo account, shared by every run in this server process.
 const cookies = new Map<string, string>();
 const sessionKey = (c: RakazoConnection) => `${c.url}|${c.email}`;
+// One sign-in at a time per account: a team waking together would otherwise sign in once per run
+// and hit Rakazo's sign-in rate limit (429).
+const signingIn = new Map<string, Promise<void>>();
 
 export class RakazoClient {
   constructor(
@@ -129,7 +132,17 @@ export class RakazoClient {
     return { res, data, text };
   }
 
+  /** Signs in, sharing one in-flight sign-in between every run of this process. */
   async signIn(): Promise<void> {
+    const key = sessionKey(this.conn);
+    const pending = signingIn.get(key);
+    if (pending) return pending;
+    const p = this.doSignIn().finally(() => signingIn.delete(key));
+    signingIn.set(key, p);
+    return p;
+  }
+
+  private async doSignIn(): Promise<void> {
     cookies.delete(sessionKey(this.conn));
     const { res, text } = await this.post("/api/auth/sign-in/email", {
       email: this.conn.email,
@@ -149,9 +162,11 @@ export class RakazoClient {
     if (!cookies.has(sessionKey(this.conn))) await this.signIn();
     const headers: Record<string, string> = spaceId ? { "x-rakazo-space-id": spaceId } : {};
     const body = input === undefined ? {} : { json: input };
+    const sentCookie = cookies.get(sessionKey(this.conn));
     let out = await this.post(`/rpc/${method}`, body, headers);
     if (out.res.status === 401) {
-      await this.signIn();
+      // Another run may have signed in again already.
+      if (cookies.get(sessionKey(this.conn)) === sentCookie) await this.signIn();
       out = await this.post(`/rpc/${method}`, body, headers);
     }
     if (!out.res.ok) {
@@ -173,6 +188,18 @@ export class RakazoClient {
   async listBots(spaceId: string): Promise<RakazoBot[]> {
     const bots = (await this.rpc<RakazoBot[]>("bots/list", undefined, spaceId)) ?? [];
     return bots.filter((b) => !b.archivedAt);
+  }
+
+  /** Creates a bot in a Space. `spawnKey` makes it idempotent within the Space. */
+  async createBot(
+    spaceId: string,
+    input: { name: string; description?: string; instructions?: string; spawnKey?: string; notifyOnFinish?: boolean; dailyCheckIns?: boolean },
+  ): Promise<RakazoBot> {
+    return this.rpc<RakazoBot>("bots/create", { notifyOnFinish: false, dailyCheckIns: false, fleetManagement: false, ...input }, spaceId);
+  }
+
+  async updateBot(spaceId: string, input: { botId: string; description?: string; instructions?: string }) {
+    return this.rpc<RakazoBot>("bots/update", input, spaceId);
   }
 
   async send(spaceId: string, botId: string, text: string) {

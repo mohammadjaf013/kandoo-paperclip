@@ -11,7 +11,8 @@ import {
   type RakazoRunStatus,
 } from "./rakazo-client.js";
 import { PaperclipApi, type PaperclipComment, type PaperclipIssue } from "./paperclip-api.js";
-import { buildBotMessage, parseBotReply, type Disposition } from "./prompt.js";
+import { buildBotMessage, parseBotReply, type TeamContext } from "./prompt.js";
+import { MAX_HANDOFFS, parseTeamBlocks, pickMember, type TeamMember } from "./team.js";
 
 const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
@@ -33,6 +34,11 @@ export interface ResolvedConfig {
   pollMs: number;
   writeBack: boolean;
   instructions?: string;
+  standingWork?: string;
+  /** Team key (e.g. "gtm"): turns on HANDOFF / LESSON / BRIEF and the shared brief. */
+  team?: string;
+  briefIssueId?: string;
+  canEditBrief: boolean;
 }
 
 /** Reads adapterConfig, falling back to the server's environment. The password never lives in config. */
@@ -52,7 +58,31 @@ export function resolveConfig(config: Record<string, unknown>, env = process.env
     pollMs: Math.max(500, num(config.pollIntervalMs, 2500)),
     writeBack: config.writeBack !== false,
     instructions: str(config.instructions) ?? undefined,
+    standingWork: str(config.standingWork) ?? undefined,
+    team: str(config.team) ?? undefined,
+    briefIssueId: str(config.briefIssueId) ?? undefined,
+    canEditBrief: config.canEditBrief === true,
   };
+}
+
+const STATUS_FA: Record<string, string> = { todo: "در صف", in_progress: "در حال انجام", in_review: "منتظر تأیید مدیر", blocked: "گیرکرده" };
+
+/** Open team tasks, oldest first per status, with how long each has waited. */
+async function pipelineSummary(api: PaperclipApi, companyId: string, members: TeamMember[], skipId?: string) {
+  const names = new Map(members.map((m) => [m.id, m.name]));
+  const open = (await api.openIssues(companyId)).filter((i) => i.assigneeAgentId && names.has(i.assigneeAgentId) && i.id !== skipId);
+  if (!open.length) return ["(هیچ کار بازی نیست؛ پایپلاین خالی است.)"];
+  const days = (at?: string) => (at ? Math.floor((Date.now() - Date.parse(at)) / 86_400_000) : 0);
+  const lines: string[] = [];
+  const counts = ["todo", "in_progress", "in_review", "blocked"].map((s) => `${STATUS_FA[s]}: ${open.filter((i) => i.status === s).length}`);
+  lines.push(counts.join(" | "));
+  for (const status of ["blocked", "in_review", "todo", "in_progress"]) {
+    const items = open.filter((i) => i.status === status).sort((a, b) => (a.updatedAt ?? "").localeCompare(b.updatedAt ?? ""));
+    for (const i of items.slice(0, 8)) {
+      lines.push(`- [${STATUS_FA[status]}] ${i.identifier ?? ""} ${i.title} — ${names.get(i.assigneeAgentId!)}، ${days(i.updatedAt)} روز بی‌تغییر`);
+    }
+  }
+  return lines;
 }
 
 function fail(message: string, code: string): AdapterExecutionResult {
@@ -96,6 +126,36 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     }
   }
 
+  // Team members see the brief, recent lessons and the roster on every task.
+  let team: TeamContext | null = null;
+  let members: TeamMember[] = [];
+  if (api && cfg.team) {
+    try {
+      const all = await api.agents(ctx.agent.companyId);
+      members = all
+        .filter((a) => a.adapterType === "rakazo" && a.adapterConfig?.team === cfg.team)
+        .filter((a) => !["terminated", "archived"].includes(String(a.status ?? "")))
+        .map((a) => ({ id: a.id, name: a.name, title: a.title ?? null }));
+      let brief: string | null = null;
+      let lessons: string[] = [];
+      if (cfg.briefIssueId) {
+        const [b, c] = await Promise.all([api.issue(cfg.briefIssueId), api.comments(cfg.briefIssueId, 15)]);
+        brief = b?.description ?? null;
+        lessons = c.map((x) => x.body).reverse();
+      }
+      const pipeline = cfg.canEditBrief ? await pipelineSummary(api, ctx.agent.companyId, members, issue?.id) : undefined;
+      team = {
+        pipeline,
+        brief,
+        lessons,
+        roster: members.map((m) => ({ name: m.name, title: m.title, self: m.id === ctx.agent.id })),
+        canEditBrief: cfg.canEditBrief,
+      };
+    } catch (err) {
+      await log(`[rakazo] could not load team context: ${(err as Error).message}`);
+    }
+  }
+
   const text = buildBotMessage({
     wakeReason: str(ctx.context.wakeReason),
     agentName: ctx.agent.name,
@@ -103,6 +163,8 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     comments,
     agentId: ctx.agent.id,
     extraInstructions: cfg.instructions,
+    team,
+    standingWork: cfg.standingWork,
   });
 
   // 3. Hand it to the bot.
@@ -170,13 +232,93 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   const finalRun = run as RakazoRun | null;
   const failed = status === "failed" || status === "cancelled";
   const waiting = status === "waiting_input";
-  const { body, disposition } = parseBotReply(reply, waiting ? "blocked" : "in_review");
+  const parsed = parseBotReply(reply, waiting ? "blocked" : "in_review");
+  const disposition = parsed.disposition;
+  let body = parsed.body;
+
+  // 4b. Team actions: hand work to teammates, share lessons, update the brief.
+  const created: string[] = [];
+  if (api && team && !failed) {
+    const blocks = parseTeamBlocks(body);
+    body = blocks.rest;
+    const notes: string[] = [];
+    for (const h of blocks.handoffs.slice(0, MAX_HANDOFFS)) {
+      const to = pickMember(members, h.to);
+      if (!to || to.id === ctx.agent.id) {
+        notes.push(`⚠️ هم‌تیمی «${h.to}» پیدا نشد؛ کار «${h.title}» ساخته نشد.`);
+        continue;
+      }
+      try {
+        const from = issue ? ` (از ${issue.identifier ?? issue.title})` : "";
+        const made = await api.createIssue(ctx.agent.companyId, {
+          title: h.title,
+          description: `${h.body}\n\n— سپرده‌شده از طرف ${ctx.agent.name}${from}`,
+          assigneeAgentId: to.id,
+          parentId: issue?.id ?? null,
+          priority: h.priority,
+        });
+        created.push(`${made.identifier ?? made.id} → ${to.name}`);
+        await log(`[rakazo] handoff ${made.identifier ?? made.id} -> ${to.name}: ${h.title}`);
+      } catch (err) {
+        notes.push(`⚠️ کار «${h.title}» برای ${to.name} ساخته نشد: ${(err as Error).message.slice(0, 200)}`);
+      }
+    }
+    if (blocks.handoffs.length > MAX_HANDOFFS) {
+      notes.push(`⚠️ فقط ${MAX_HANDOFFS} کار اول ساخته شد (${blocks.handoffs.length} درخواست).`);
+    }
+    if (cfg.briefIssueId) {
+      for (const lesson of blocks.lessons) {
+        await api
+          .comment(cfg.briefIssueId, `📌 ${ctx.agent.name}: ${lesson}`)
+          .catch((err) => notes.push(`⚠️ درس ثبت نشد: ${(err as Error).message.slice(0, 200)}`));
+      }
+      if (blocks.brief) {
+        if (!cfg.canEditBrief) notes.push("⚠️ فقط مدیر تیم می‌تواند بریف را عوض کند؛ بریف پیشنهادی بالا ثبت نشد.");
+        else {
+          await api
+            .setDescription(cfg.briefIssueId, blocks.brief)
+            .then(() => api.comment(cfg.briefIssueId!, `📋 ${ctx.agent.name} بریف را به‌روز کرد.`))
+            .catch((err) => notes.push(`⚠️ بریف ذخیره نشد: ${(err as Error).message.slice(0, 200)}`));
+          if (!body.includes("📋")) body = `${body}\n\n📋 بریف برند به‌روز شد.`;
+          body = body.replace("📋 بریف برند به‌روز شد.", `📋 بریف برند به‌روز شد:\n\n${blocks.brief}`);
+        }
+      }
+    }
+    if (created.length) body = `${body}\n\n**کارهای سپرده‌شده:** ${created.join("، ")}`;
+    if (notes.length) body = `${body}\n\n${notes.join("\n")}`;
+    body = body.trim();
+  }
+
+  // 4c. Work the agent started on its own (always-on wake, no task): record it as a task of its own
+  // so the board sees it and can approve it. Created already in its final status, so it does not
+  // wake the agent again.
+  if (api && team && !issue && cfg.writeBack && !failed && disposition !== "idle" && body.trim()) {
+    try {
+      const title = body.split("\n").find((l) => l.trim())!.replace(/^[#*\s]+|[*\s]+$/g, "").slice(0, 150);
+      const status = disposition === "in_progress" ? "done" : disposition;
+      const made = await api.createIssue(ctx.agent.companyId, {
+        title: title || `${ctx.agent.name}: کار خودجوش`,
+        description: body,
+        assigneeAgentId: ctx.agent.id,
+        status,
+        parentId: null,
+      });
+      await log(`[rakazo] own work recorded as ${made.identifier ?? made.id} (${status})`);
+      if (status === "in_review") {
+        await api.requestReview(made.id, ctx.runId, "ربات این کار را خودش انجام داد (توضیح کار). تأیید می‌کنی؟").catch(() => undefined);
+      }
+    } catch (err) {
+      await log(`[rakazo] could not record own work: ${(err as Error).message}`);
+    }
+  }
 
   // 5. Write the answer back on the issue.
   if (api && issue && cfg.writeBack && !failed) {
     const comment = body || "(ربات جوابی نوشت که متن نداشت.)";
     try {
-      if (disposition === "in_progress") {
+      if (disposition === "idle") {
+        await api.comment(issue.id, comment);
+      } else if (disposition === "in_progress") {
         await api.comment(issue.id, comment);
       } else if (disposition === "in_review") {
         await api.comment(issue.id, comment);
@@ -213,6 +355,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       threadId,
       disposition,
       reply: body,
+      handoffs: created,
     },
   } satisfies Partial<AdapterExecutionResult>;
 

@@ -20,8 +20,11 @@ export async function testEnvironment(ctx) {
         return done();
     }
     const rakazo = new RakazoClient(cfg.conn, AbortSignal.timeout(10_000));
+    let spaces;
     try {
-        await rakazo.signIn();
+        // Reuses the shared session (and one shared sign-in), so verifying a whole team at once does
+        // not trip Rakazo's sign-in rate limit.
+        spaces = await rakazo.listSpaces();
         checks.push({ code: "rakazo_signed_in", level: "info", message: `Signed in to Rakazo at ${cfg.conn.url}` });
     }
     catch (err) {
@@ -37,7 +40,7 @@ export async function testEnvironment(ctx) {
         checks.push({ code: "rakazo_target_missing", level: "error", message: "Pick a Rakazo Space and bot." });
         return done();
     }
-    const space = pickSpace(await rakazo.listSpaces(), cfg.space);
+    const space = pickSpace(spaces, cfg.space);
     if (!space) {
         checks.push({ code: "rakazo_space_not_found", level: "error", message: `Space "${cfg.space}" not found.` });
         return done();

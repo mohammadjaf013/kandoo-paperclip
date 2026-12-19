@@ -73,6 +73,8 @@ services:
       - ../packages/adapters/rakazo:/opt/kandoo/adapters/rakazo:ro
       - ./register-adapters.mjs:/opt/kandoo/register-adapters.mjs:ro
       - ./brands.mjs:/opt/kandoo/brands.mjs:ro
+      - ./teams.mjs:/opt/kandoo/teams.mjs:ro
+      - ./teams:/opt/kandoo/teams:ro
       - ./ui-fa:/opt/kandoo/ui-fa:ro
     networks: [default, rakazo]
     depends_on:
