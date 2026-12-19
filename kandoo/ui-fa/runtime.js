@@ -34,7 +34,12 @@
   function count(n, fa) { return n + " " + fa; }
 
   // Dynamic labels: the UI builds these from names and numbers.
+  var ROLES = "CEO|CMO|CTO|CFO|COO|Researcher|Engineer|General|Designer|PM|QA|DevOps";
   var PATTERNS = [
+    [/^Open (.+) organization switcher$/, function (m) { return "تغییر سازمان (" + m[1] + ")"; }],
+    [new RegExp("^(" + ROLES + ") - (.+)$"), function (m) { return word(m[1]) + " · " + m[2]; }],
+    [/^(\d+) more active\/recent runs?$/, function (m) { return m[1] + " اجرای فعال یا اخیر دیگر"; }],
+    [/^for (\d+) (seconds?|minutes?|hours?|days?)$/, function (m) { return "به مدت " + m[1] + " " + UNITS[m[2].toLowerCase()]; }],
     [/^Open task (\S+) \((.+)\)$/, function (m) { return "باز کردن کار " + m[1] + " (" + word(m[2]) + ")"; }],
     [/^(Pin|Unpin) (.+) (to|from) sidebar$/, function (m) { return (m[1] === "Pin" ? "سنجاق کردن " : "برداشتن سنجاق ") + m[2] + " در نوار کناری"; }],
     [/^Change status \(current: (.+)\)$/, function (m) { return "تغییر وضعیت (اکنون: " + word(m[1]) + ")"; }],
@@ -44,9 +49,9 @@
     [/^(\d+)\s*(s|m|h|d|w|mo|y|sec|mins?|minutes?|hrs?|hours?|days?|weeks?|months?|years?) ago$/i, function (m) { return ago(m[1], m[2].toLowerCase()); }],
     [/^in (\d+)\s*(s|m|h|d|w|mo|y|mins?|minutes?|hrs?|hours?|days?|weeks?|months?|years?)$/i, function (m) { return m[1] + " " + (UNITS[m[2].toLowerCase()] || m[2]) + " دیگر"; }],
     [/^(a|an|one) (minute|hour|day|week|month|year) ago$/i, function (m) { return ago(1, m[2].toLowerCase()); }],
-    [/^(Finished|Started|Updated|Created|Completed|Failed|Last run|Last active|Edited) (.+)$/, function (m) {
+    [/^(Finished|Started|Updated|Created|Completed|Failed|Queued|Last run|Last active|Edited) (.+)$/, function (m) {
       if (!nameLike(m[2])) return null;
-      var v = { Finished: "پایان", Started: "شروع", Updated: "به‌روزرسانی", Created: "ایجاد", Completed: "تکمیل", Failed: "شکست", "Last run": "آخرین اجرا", "Last active": "آخرین فعالیت", Edited: "ویرایش" }[m[1]];
+      var v = { Finished: "پایان", Started: "شروع", Updated: "به‌روزرسانی", Created: "ایجاد", Completed: "تکمیل", Failed: "شکست", Queued: "در صف،", "Last run": "آخرین اجرا", "Last active": "آخرین فعالیت", Edited: "ویرایش" }[m[1]];
       return v + " " + tr0(m[2]);
     }],
     [/^changed status from (.+) to (.+?)( on)?$/, function (m) { return "وضعیت را از «" + word(m[1]) + "» به «" + word(m[2]) + "» تغییر داد" + (m[3] ? " در" : ""); }],
@@ -66,7 +71,6 @@
       return { Connect: "اتصال", "Add key": "افزودن کلید", "See all": "همه‌ی", Install: "نصب", Manage: "مدیریت" }[m[1]] + " " + word(m[2]);
     }],
     [/^(Drag to reorder|Reorder pinned) (.+)$/, function (m) { return "جابه‌جایی " + word(m[2]); }],
-    [/^Open (.+) organization switcher$/, function (m) { return "تغییر سازمان (" + m[1] + ")"; }],
     [/^(.+) costs$/, function (m) { if (!nameLike(m[1])) return null; return "هزینه‌های " + m[1]; }],
     [/^(.+): sort (ascending|descending)$/, function (m) { return word(m[1]) + ": مرتب‌سازی " + (m[2] === "ascending" ? "صعودی" : "نزولی"); }],
     [/^Filter (.+?) by (.+?), (.+)$/, function (m) { return "فیلتر " + word(m[1]) + " بر اساس " + word(m[2]) + "، " + word(m[3]); }],
