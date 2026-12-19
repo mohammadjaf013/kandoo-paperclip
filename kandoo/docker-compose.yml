@@ -1,0 +1,91 @@
+# Kandoo's control plane: Paperclip (this fork) with the Rakazo adapter.
+# Rakazo stays the brain; Paperclip runs tasks, org chart, budgets and approvals and wakes Rakazo bots.
+#
+# Use ./setup.sh: it adds the missing keys to Kandoo's .env, starts this file, creates the admin and
+# builds every brand from its Rakazo Space. By hand:
+#   docker compose --env-file ../../kandoo/.env up -d      # http://localhost:3200
+#
+# It joins the Kandoo stack's network (default `kandoo_app`) to reach Rakazo at http://api:3100,
+# so start Kandoo first.
+name: kandoo-paperclip
+
+services:
+  paperclip-db:
+    image: ${PAPERCLIP_POSTGRES_IMAGE:-postgres:17-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: paperclip
+      POSTGRES_PASSWORD: ${PAPERCLIP_DB_PASSWORD:?run ./setup.sh (sets PAPERCLIP_DB_PASSWORD)}
+      POSTGRES_DB: paperclip
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperclip -d paperclip"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  paperclip:
+    # The upstream image runs the server; the Rakazo adapter is mounted and registered as an external
+    # adapter, so no 16 GB rebuild is needed and upgrading is a tag change. To run this fork's own
+    # server code instead, build with docker/docker-compose.yml (the full upstream Dockerfile).
+    image: ghcr.io/paperclipai/paperclip:${PAPERCLIP_IMAGE_TAG:-2026.1214.0}
+    command: ["sh", "-c", "node /opt/kandoo/register-adapters.mjs && node /opt/kandoo/ui-fa/install.mjs && exec node server/dist-runtime/index.mjs"]
+    restart: unless-stopped
+    pids_limit: 2048
+    stop_grace_period: 90s
+    ports:
+      - "${PAPERCLIP_BIND:-127.0.0.1}:${PAPERCLIP_PORT:-3200}:3100"
+    environment:
+      DATABASE_URL: postgres://paperclip:${PAPERCLIP_DB_PASSWORD}@paperclip-db:5432/paperclip
+      PORT: "3100"
+      SERVE_UI: "true"
+      PAPERCLIP_DEPLOYMENT_MODE: authenticated
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: private
+      PAPERCLIP_PUBLIC_URL: ${PAPERCLIP_PUBLIC_URL:-http://localhost:3200}
+      PAPERCLIP_AUTH_PUBLIC_BASE_URL: ${PAPERCLIP_PUBLIC_URL:-http://localhost:3200}
+      # Without this the browser's sign-in at the public URL is refused (INVALID_ORIGIN).
+      BETTER_AUTH_TRUSTED_ORIGINS: ${PAPERCLIP_PUBLIC_URL:-http://localhost:3200}
+      BETTER_AUTH_SECRET: ${PAPERCLIP_AUTH_SECRET:?run ./setup.sh (sets PAPERCLIP_AUTH_SECRET)}
+      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: ${PAPERCLIP_TOOL_ACTION_SIGNING_SECRET:-}
+      # setup.sh turns sign-up off once the admin exists.
+      PAPERCLIP_AUTH_DISABLE_SIGN_UP: ${PAPERCLIP_DISABLE_SIGN_UP:-false}
+      # The adapter writes bots' answers back through the API from inside the container.
+      PAPERCLIP_API_URL: http://localhost:3100
+      # Persian panel (fa, right-to-left). en turns it off; PAPERCLIP_UI_DIR=ltr keeps left-to-right.
+      PAPERCLIP_UI_LOCALE: ${PAPERCLIP_UI_LOCALE:-fa}
+      PAPERCLIP_UI_DIR: ${PAPERCLIP_UI_DIR:-rtl}
+      PAPERCLIP_ADMIN_EMAIL: ${PAPERCLIP_ADMIN_EMAIL:-}
+      PAPERCLIP_ADMIN_PASSWORD: ${PAPERCLIP_ADMIN_PASSWORD:-}
+      # Rakazo: the same owner login Kandoo's rakazo-link uses.
+      RAKAZO_URL: ${KANDOO_RAKAZO_URL:-http://api:3100}
+      RAKAZO_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
+      RAKAZO_OWNER_EMAIL: ${RAKAZO_OWNER_EMAIL:-}
+      RAKAZO_OWNER_PASSWORD: ${RAKAZO_OWNER_PASSWORD:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+    volumes:
+      - paperclip-data:/paperclip
+      - ../packages/adapters/rakazo:/opt/kandoo/adapters/rakazo:ro
+      - ./register-adapters.mjs:/opt/kandoo/register-adapters.mjs:ro
+      - ./brands.mjs:/opt/kandoo/brands.mjs:ro
+      - ./teams.mjs:/opt/kandoo/teams.mjs:ro
+      - ./teams:/opt/kandoo/teams:ro
+      - ./ui-fa:/opt/kandoo/ui-fa:ro
+    networks: [default, rakazo]
+    depends_on:
+      paperclip-db:
+        condition: service_healthy
+
+networks:
+  rakazo:
+    name: ${KANDOO_RAKAZO_NETWORK:-kandoo_app}
+    external: true
+
+volumes:
+  pgdata:
+  paperclip-data:
