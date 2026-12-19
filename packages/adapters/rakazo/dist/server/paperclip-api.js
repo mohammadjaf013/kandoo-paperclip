@@ -63,6 +63,19 @@ export class PaperclipApi {
             },
         });
     }
+    async agents(companyId) {
+        const out = await this.call("GET", `/companies/${encodeURIComponent(companyId)}/agents`);
+        return (Array.isArray(out) ? out : (out?.agents ?? []));
+    }
+    createIssue(companyId, input) {
+        const body = { status: "todo", ...input };
+        if (!input.priority)
+            delete body.priority;
+        return this.call("POST", `/companies/${encodeURIComponent(companyId)}/issues`, body);
+    }
+    setDescription(id, description) {
+        return this.call("PATCH", `/issues/${encodeURIComponent(id)}`, { description });
+    }
     comment(id, body) {
         return this.call("POST", `/issues/${encodeURIComponent(id)}/comments`, { body });
     }

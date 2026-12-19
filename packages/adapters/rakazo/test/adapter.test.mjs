@@ -58,9 +58,21 @@ function fakeRakazo({ reply, finalStatus = "completed" }) {
 }
 
 function fakePaperclip() {
-  const state = { patches: [], comments: [], interactions: [] };
+  const state = { patches: [], comments: [], interactions: [], created: [], briefPatches: [], briefComments: [] };
   const handler = async (req, body) => {
     assert.equal(req.headers.authorization, "Bearer jwt");
+    if (req.method === "GET" && req.url === "/api/companies/co1/agents") {
+      return { body: [
+        { id: "a1", name: "GTM Scout", title: "شکارچی فرصت", adapterType: "rakazo", adapterConfig: { team: "gtm" }, status: "idle" },
+        { id: "a2", name: "GTM Researcher", title: "محقق حساب", adapterType: "rakazo", adapterConfig: { team: "gtm" }, status: "idle" },
+        { id: "a3", name: "Other", adapterType: "rakazo", adapterConfig: {}, status: "idle" },
+      ] };
+    }
+    if (req.method === "POST" && req.url === "/api/companies/co1/issues") { state.created.push(body); return { body: { id: `n${state.created.length}`, identifier: `MAY-${10 + state.created.length}` } }; }
+    if (req.method === "GET" && req.url === "/api/issues/brief") return { body: { id: "brief", title: "بریف", description: "ICP: فروشگاه‌های آنلاین تهران", status: "backlog" } };
+    if (req.method === "GET" && req.url.startsWith("/api/issues/brief/comments")) return { body: [{ id: "l1", body: "📌 جابینجا منبع خوبی است", createdAt: "2026-12-15T08:00:00Z" }] };
+    if (req.method === "PATCH" && req.url === "/api/issues/brief") { state.briefPatches.push(body); return { body: {} }; }
+    if (req.method === "POST" && req.url === "/api/issues/brief/comments") { state.briefComments.push(body); return { body: {} }; }
     if (req.method === "GET" && req.url === "/api/issues/i1") return { body: { id: "i1", identifier: "MAY-1", title: "سئوی صفحه‌ی سریال", description: "عنوان و متا را بهتر کن", status: "todo" } };
     if (req.method === "GET" && req.url.startsWith("/api/issues/i1/comments")) return { body: [{ id: "c1", body: "زود", authorUserId: "u", createdAt: "2026-12-15T08:00:00Z" }] };
     if (req.method === "POST" && req.url === "/api/issues/i1/checkout") return { body: {} };
@@ -72,7 +84,7 @@ function fakePaperclip() {
   return { state, handler };
 }
 
-async function run(reply, finalStatus) {
+async function run(reply, finalStatus, extraConfig = {}) {
   const rk = fakeRakazo({ reply, finalStatus });
   const pc = fakePaperclip();
   const r = await listen(rk.handler);
@@ -83,7 +95,7 @@ async function run(reply, finalStatus) {
     const result = await createServerAdapter().execute({
       runId: "run1",
       agent: { id: "a1", companyId: "co1", name: "SEO", adapterType: "rakazo", adapterConfig: {} },
-      config: { rakazoUrl: r.url, email: "o@x", space: "mayava", bot: "Mayava SEO", paperclipApiUrl: p.url, pollIntervalMs: 500 },
+      config: { rakazoUrl: r.url, email: "o@x", space: "mayava", bot: "Mayava SEO", paperclipApiUrl: p.url, pollIntervalMs: 500, ...extraConfig },
       context: { issueId: "i1", wakeReason: "assignment" },
       authToken: "jwt",
       onLog: async (_s, c) => { logs.push(c); },
@@ -131,4 +143,91 @@ test("a failed Rakazo run fails the Paperclip run and leaves the issue alone", a
 
 test("parseBotReply accepts the Persian label", () => {
   assert.deepEqual(parseBotReply("ok\nوضعیت: blocked", "in_review"), { body: "ok", disposition: "blocked" });
+});
+
+const TEAM = { team: "gtm", briefIssueId: "brief" };
+
+test("team: the bot sees the brief, lessons and roster; HANDOFF and LESSON blocks are carried out", async () => {
+  const reply = [
+    "۳ فرصت پیدا شد، ۲ تا داغ.",
+    "",
+    ">>> HANDOFF: Researcher",
+    "عنوان: پرونده‌ی دیجی‌نمونه — استخدام ۳ فروشنده",
+    "اولویت: high",
+    "لینک آگهی: https://example.com/job",
+    "<<<",
+    ">>> HANDOFF: محقق حساب",
+    "پرونده‌ی شرکت دوم",
+    "<<<",
+    ">>> HANDOFF: Nobody",
+    "عنوان: x",
+    "<<<",
+    ">>> LESSON",
+    "آگهی‌های جاب‌ویژن تاریخ دقیق دارند.",
+    "<<<",
+    ">>> BRIEF",
+    "بریف جدید",
+    "<<<",
+    "STATUS: done",
+  ].join("\n");
+  const { result, rk, pc } = await run(reply, "completed", TEAM);
+  assert.equal(result.exitCode, 0);
+  const sent = rk.sent[0].text;
+  assert.match(sent, /ICP: فروشگاه‌های آنلاین تهران/);
+  assert.match(sent, /جابینجا منبع خوبی است/);
+  assert.match(sent, /GTM Researcher — محقق حساب/);
+  assert.match(sent, /GTM Scout — شکارچی فرصت \(خودت\)/);
+  assert.doesNotMatch(sent, /Other/);
+  assert.doesNotMatch(sent, />>> BRIEF/); // only the lead may edit the brief
+  assert.equal(pc.created.length, 2);
+  assert.deepEqual(
+    { ...pc.created[0], description: undefined },
+    { status: "todo", title: "پرونده‌ی دیجی‌نمونه — استخدام ۳ فروشنده", assigneeAgentId: "a2", parentId: "i1", priority: "high", description: undefined },
+  );
+  assert.match(pc.created[0].description, /لینک آگهی/);
+  assert.match(pc.created[0].description, /از طرف SEO \(از MAY-1\)/);
+  assert.equal(pc.created[1].title, "پرونده‌ی شرکت دوم");
+  assert.equal(pc.created[1].priority, undefined);
+  assert.deepEqual(pc.briefComments, [{ body: "📌 SEO: آگهی‌های جاب‌ویژن تاریخ دقیق دارند." }]);
+  assert.deepEqual(pc.briefPatches, []);
+  const comment = pc.patches[0].comment;
+  assert.equal(pc.patches[0].status, "done");
+  assert.match(comment, /۳ فرصت پیدا شد/);
+  assert.match(comment, /MAY-11 → GTM Researcher، MAY-12 → GTM Researcher/);
+  assert.match(comment, /«Nobody» پیدا نشد/);
+  assert.match(comment, /فقط مدیر تیم/);
+  assert.doesNotMatch(comment, />>>|<<</);
+});
+
+test("team: the lead can replace the brief", async () => {
+  const { pc } = await run(">>> BRIEF\nICP: کافه‌ها\n<<<\nSTATUS: in_progress", "completed", { ...TEAM, canEditBrief: true });
+  assert.deepEqual(pc.briefPatches, [{ description: "ICP: کافه‌ها" }]);
+  assert.match(pc.comments[0].body, /ICP: کافه‌ها/);
+});
+
+test("without a team, blocks are left as text", async () => {
+  const { pc } = await run(">>> HANDOFF: Researcher\nx\n<<<\nSTATUS: done");
+  assert.equal(pc.created.length, 0);
+  assert.match(pc.patches[0].comment, /HANDOFF/);
+});
+
+test("runs that start together share one Rakazo sign-in", async () => {
+  const { RakazoClient } = await import("../dist/server/rakazo-client.js");
+  let signIns = 0;
+  const r = await listen(async (req) => {
+    if (req.url === "/api/auth/sign-in/email") {
+      signIns++;
+      await new Promise((ok) => setTimeout(ok, 50));
+      return { headers: { "set-cookie": "s=2; Path=/" }, body: {} };
+    }
+    return { body: { json: { spaces: [{ id: "sp", name: "X" }] } } };
+  });
+  try {
+    const clients = Array.from({ length: 9 }, () => new RakazoClient({ url: r.url, origin: "o", email: "e", password: "p" }));
+    const out = await Promise.all(clients.map((c) => c.listSpaces()));
+    assert.equal(out.length, 9);
+    assert.equal(signIns, 1);
+  } finally {
+    r.server.close();
+  }
 });

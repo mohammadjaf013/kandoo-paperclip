@@ -88,6 +88,24 @@ export class PaperclipApi {
     });
   }
 
+  async agents(companyId: string): Promise<Array<{ id: string; name: string; title?: string | null; status?: string; adapterType?: string; adapterConfig?: Record<string, unknown> | null }>> {
+    const out = await this.call<unknown>("GET", `/companies/${encodeURIComponent(companyId)}/agents`);
+    return (Array.isArray(out) ? out : ((out as { agents?: unknown[] })?.agents ?? [])) as never;
+  }
+
+  createIssue(
+    companyId: string,
+    input: { title: string; description: string; assigneeAgentId: string; parentId?: string | null; priority?: string | null; status?: string },
+  ) {
+    const body: Record<string, unknown> = { status: "todo", ...input };
+    if (!input.priority) delete body.priority;
+    return this.call<PaperclipIssue>("POST", `/companies/${encodeURIComponent(companyId)}/issues`, body);
+  }
+
+  setDescription(id: string, description: string) {
+    return this.call("PATCH", `/issues/${encodeURIComponent(id)}`, { description });
+  }
+
   comment(id: string, body: string) {
     return this.call("POST", `/issues/${encodeURIComponent(id)}/comments`, { body });
   }

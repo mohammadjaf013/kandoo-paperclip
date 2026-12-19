@@ -1,6 +1,24 @@
 const MAX_DESCRIPTION = 6000;
 const MAX_COMMENT = 1500;
 const clip = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
+const MAX_BRIEF = 8000;
+const MAX_LESSON = 400;
+function teamSection(t) {
+    const out = ["", "## بریف برند"];
+    out.push(t.brief?.trim() ? clip(t.brief.trim(), MAX_BRIEF) : "(بریف هنوز نوشته نشده. با فرض معقول کار کن و فرضت را بنویس.)");
+    if (t.lessons.length) {
+        out.push("", "## درس‌های اخیر تیم (جدید به قدیم)");
+        for (const l of t.lessons)
+            out.push(`- ${clip(l.replace(/\s*\n\s*/g, " ").trim(), MAX_LESSON)}`);
+    }
+    out.push("", "## تیم (برای HANDOFF دقیقاً همین اسم‌ها)");
+    for (const m of t.roster)
+        out.push(`- ${m.name}${m.title ? ` — ${m.title}` : ""}${m.self ? " (خودت)" : ""}`);
+    out.push("", "## دست‌به‌دست در تیم", "- برای سپردن کار به هم‌تیمی: یک بلوک `>>> HANDOFF: <اسم>` با خط «عنوان:»، «اولویت:» (اختیاری) و متن کامل، بسته با `<<<` در یک خط جدا.", "- برای ثبت درس برای همه‌ی تیم: `>>> LESSON` ... `<<<`.");
+    if (t.canEditBrief)
+        out.push("- برای جایگزین کردن کل بریف برند: `>>> BRIEF` ... `<<<`.");
+    return out;
+}
 /**
  * The message the Rakazo bot receives. Persian, because Kandoo's bots work in Persian.
  * It asks for one status line at the end, which the adapter turns into the issue's new status.
@@ -28,6 +46,8 @@ export function buildBotMessage(w) {
     else {
         lines.push("", "کار مشخصی به تو سپرده نشده. وضعیت حوزه‌ی خودت را بررسی کن و اگر کاری لازم است انجامش بده.");
     }
+    if (w.team)
+        lines.push(...teamSection(w.team));
     if (w.extraInstructions?.trim())
         lines.push("", w.extraInstructions.trim());
     lines.push("", "## روش کار", "- همین حالا با ابزارهای خودت کار را انجام بده؛ فقط برنامه ننویس مگر اینکه خواسته شده باشد.", "- کاری که بیرون از کسب‌وکار اثر دارد (انتشار، پیام به مشتری، پرداخت) فقط با تأیید انجام بده.", "- جواب نهایی‌ات کوتاه باشد: چه کردی، نتیجه با عدد، و قدم بعدی. همین جواب به‌عنوان کامنت روی کار ثبت می‌شود.", "- خط آخر جوابت دقیقاً یکی از این‌ها باشد:", "  STATUS: done        (کار تمام شد)", "  STATUS: in_review   (انجام شد و باید مدیر ببیند یا تأیید کند)", "  STATUS: blocked     (گیر کردی؛ بنویس چه چیزی لازم است و از چه کسی)", "  STATUS: in_progress (هنوز ادامه دارد و دفعه‌ی بعد ادامه می‌دهی)");

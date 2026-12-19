@@ -92,5 +92,6 @@ cat <<DONE
 
 Paperclip is ready: $URL
   sign in: $EMAIL  (password: PAPERCLIP_ADMIN_PASSWORD in $ENV_FILE)
+  GTM team (9 agents) for a brand:  docker compose --env-file $ENV_FILE exec paperclip node /opt/kandoo/teams.mjs gtm <Brand>
   new bots or brands in Rakazo later:  ./setup.sh  (or: docker compose --env-file $ENV_FILE exec paperclip node /opt/kandoo/brands.mjs)
 DONE

@@ -15,6 +15,37 @@ export interface WakeInfo {
   comments: PaperclipComment[];
   agentId: string;
   extraInstructions?: string;
+  team?: TeamContext | null;
+}
+
+/** What a team member sees on every task: the brand brief, recent lessons and who is on the team. */
+export interface TeamContext {
+  brief: string | null;
+  lessons: string[];
+  roster: Array<{ name: string; title?: string | null; self: boolean }>;
+  canEditBrief: boolean;
+}
+
+const MAX_BRIEF = 8000;
+const MAX_LESSON = 400;
+
+function teamSection(t: TeamContext): string[] {
+  const out: string[] = ["", "## بریف برند"];
+  out.push(t.brief?.trim() ? clip(t.brief.trim(), MAX_BRIEF) : "(بریف هنوز نوشته نشده. با فرض معقول کار کن و فرضت را بنویس.)");
+  if (t.lessons.length) {
+    out.push("", "## درس‌های اخیر تیم (جدید به قدیم)");
+    for (const l of t.lessons) out.push(`- ${clip(l.replace(/\s*\n\s*/g, " ").trim(), MAX_LESSON)}`);
+  }
+  out.push("", "## تیم (برای HANDOFF دقیقاً همین اسم‌ها)");
+  for (const m of t.roster) out.push(`- ${m.name}${m.title ? ` — ${m.title}` : ""}${m.self ? " (خودت)" : ""}`);
+  out.push(
+    "",
+    "## دست‌به‌دست در تیم",
+    "- برای سپردن کار به هم‌تیمی: یک بلوک `>>> HANDOFF: <اسم>` با خط «عنوان:»، «اولویت:» (اختیاری) و متن کامل، بسته با `<<<` در یک خط جدا.",
+    "- برای ثبت درس برای همه‌ی تیم: `>>> LESSON` ... `<<<`.",
+  );
+  if (t.canEditBrief) out.push("- برای جایگزین کردن کل بریف برند: `>>> BRIEF` ... `<<<`.");
+  return out;
 }
 
 /**
@@ -40,6 +71,7 @@ export function buildBotMessage(w: WakeInfo): string {
   } else {
     lines.push("", "کار مشخصی به تو سپرده نشده. وضعیت حوزه‌ی خودت را بررسی کن و اگر کاری لازم است انجامش بده.");
   }
+  if (w.team) lines.push(...teamSection(w.team));
   if (w.extraInstructions?.trim()) lines.push("", w.extraInstructions.trim());
   lines.push(
     "",

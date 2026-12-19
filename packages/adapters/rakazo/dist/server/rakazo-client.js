@@ -16,6 +16,9 @@ export const isTerminalRunStatus = (status) => TERMINAL.has(status);
 // One session per Rakazo account, shared by every run in this server process.
 const cookies = new Map();
 const sessionKey = (c) => `${c.url}|${c.email}`;
+// One sign-in at a time per account: a team waking together would otherwise sign in once per run
+// and hit Rakazo's sign-in rate limit (429).
+const signingIn = new Map();
 export class RakazoClient {
     conn;
     signal;
@@ -49,7 +52,17 @@ export class RakazoClient {
         }
         return { res, data, text };
     }
+    /** Signs in, sharing one in-flight sign-in between every run of this process. */
     async signIn() {
+        const key = sessionKey(this.conn);
+        const pending = signingIn.get(key);
+        if (pending)
+            return pending;
+        const p = this.doSignIn().finally(() => signingIn.delete(key));
+        signingIn.set(key, p);
+        return p;
+    }
+    async doSignIn() {
         cookies.delete(sessionKey(this.conn));
         const { res, text } = await this.post("/api/auth/sign-in/email", {
             email: this.conn.email,
@@ -65,9 +78,12 @@ export class RakazoClient {
             await this.signIn();
         const headers = spaceId ? { "x-rakazo-space-id": spaceId } : {};
         const body = input === undefined ? {} : { json: input };
+        const sentCookie = cookies.get(sessionKey(this.conn));
         let out = await this.post(`/rpc/${method}`, body, headers);
         if (out.res.status === 401) {
-            await this.signIn();
+            // Another run may have signed in again already.
+            if (cookies.get(sessionKey(this.conn)) === sentCookie)
+                await this.signIn();
             out = await this.post(`/rpc/${method}`, body, headers);
         }
         if (!out.res.ok) {
@@ -83,6 +99,13 @@ export class RakazoClient {
     async listBots(spaceId) {
         const bots = (await this.rpc("bots/list", undefined, spaceId)) ?? [];
         return bots.filter((b) => !b.archivedAt);
+    }
+    /** Creates a bot in a Space. `spawnKey` makes it idempotent within the Space. */
+    async createBot(spaceId, input) {
+        return this.rpc("bots/create", { notifyOnFinish: false, dailyCheckIns: false, fleetManagement: false, ...input }, spaceId);
+    }
+    async updateBot(spaceId, input) {
+        return this.rpc("bots/update", input, spaceId);
     }
     async send(spaceId, botId, text) {
         return this.rpc("threads/send", { botId, text }, spaceId);
