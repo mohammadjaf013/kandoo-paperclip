@@ -56,10 +56,10 @@ function pick(u) {
   const m = u.match(/## کار: \S+ (.+)/);
   return (m?.[1] ?? "").replace(/^(پرونده‌ی|پیام اول —|ویرایش —|نمره —)\s*/, "").slice(0, 60);
 }
-const DEMO_NOTICE = `⚠️ حالت دمو: هیچ مدل واقعی وصل نیست (کلید DeepSeek داده نشده)، پس این جواب واقعی نیست و ربات‌ها فکر نمی‌کنند.
+const DEMO_NOTICE = `⚠️ حالت دمو: هیچ مدل واقعی وصل نیست (کلید DeepSeek یا Claude داده نشده)، پس این جواب واقعی نیست و ربات‌ها فکر نمی‌کنند.
 برای روشن کردن مغز واقعی، در پوشه‌ی kandoo/standalone یکی از این دو را بزن:
-  bash start.sh            (کلید DeepSeek را می‌پرسد و اعمال می‌کند)
-یا MODEL_API_KEY=sk-... را در فایل .env بگذار و بزن: docker compose up -d model
+  MODEL_PROVIDER=claude ANTHROPIC_API_KEY=sk-ant-... bash start.sh
+  MODEL_PROVIDER=deepseek MODEL_API_KEY=sk-... bash start.sh
 STATUS: done`;
 
 /** A person is talking to the bot (chat or a comment), not a teammate handing over work. */
