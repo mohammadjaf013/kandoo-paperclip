@@ -1,1 +1,4 @@
 patches/*.patch whitespace=-space-before-tab
+
+# Shell scripts must keep LF endings, also in a Windows checkout (bash fails on CRLF).
+*.sh text eol=lf
