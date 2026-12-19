@@ -56,11 +56,26 @@ function pick(u) {
   const m = u.match(/## کار: \S+ (.+)/);
   return (m?.[1] ?? "").replace(/^(پرونده‌ی|پیام اول —|ویرایش —|نمره —)\s*/, "").slice(0, 60);
 }
+const DEMO_NOTICE = `⚠️ حالت دمو: هیچ مدل واقعی وصل نیست (کلید DeepSeek یا Claude داده نشده)، پس این جواب واقعی نیست و ربات‌ها فکر نمی‌کنند.
+برای روشن کردن مغز واقعی، در پوشه‌ی kandoo/standalone یکی از این دو را بزن:
+  MODEL_PROVIDER=claude ANTHROPIC_API_KEY=sk-ant-... bash start.sh
+  MODEL_PROVIDER=deepseek MODEL_API_KEY=sk-... bash start.sh
+STATUS: done`;
+
+/** A person is talking to the bot (chat or a comment), not a teammate handing over work. */
+function humanSpoke(last) {
+  const conv = last.split("## گفتگو تا اینجا")[1];
+  if (!conv) return false;
+  const lines = conv.split("\n").filter((l) => /^- (مدیر|خودت|یک عامل دیگر) \(/.test(l));
+  return lines.length > 0 && lines.at(-1).startsWith("- مدیر");
+}
+
 function demoReply(msgs) {
   const sys = msgs.filter((m) => m.role === "system").map((m) => text(m.content)).join("\n");
   const last = msgs.filter((m) => m.role === "user").map((m) => text(m.content)).at(-1) ?? "";
   const who = (sys.match(/تو «(GTM [^»]+)»/) ?? [])[1];
-  if (!who || !demo[who] || !last.includes("[کندو]")) return "(دمو) باشه.";
+  if (!who || !demo[who] || !last.includes("[کندو]")) return DEMO_NOTICE;
+  if (humanSpoke(last) || (!last.includes("## کار:") && !last.includes("کار همیشگی تو"))) return DEMO_NOTICE;
   if (last.includes("کار همیشگی تو")) {
     if (who === "GTM Scout" || who === "GTM Lead") return demo[who](last);
     if (who === "GTM Content" && Math.random() < 0.5) return demo[who](last);

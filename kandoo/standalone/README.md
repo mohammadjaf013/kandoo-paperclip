@@ -15,15 +15,18 @@ git clone https://github.com/mohammadjaf013/kandoo-paperclip.git
 cd kandoo-paperclip/kandoo/standalone
 ./start.sh
 ```
-سه سؤال می‌پرسد: آدرسی که در مرورگر باز می‌کنی (روی سرور، IP سرور)، اسم برندها (با کاما، مثل `Mayava,Plexit`) و کلید DeepSeek.
+چند سؤال می‌پرسد: آدرسی که در مرورگر باز می‌کنی (روی سرور، IP سرور)، اسم برندها (با کاما، مثل `Mayava,Plexit`)، مدل (`deepseek` یا `claude`) و کلید همان مدل.
+برای Claude کلید را از console.anthropic.com بگیر؛ مدل پیش‌فرض `claude-opus-5-5` است و `claude-sonnet-5-5` نصف قیمت است.
 بدون سؤال هم می‌شود:
 ```sh
 KANDOO_HOST=1.2.3.4 BRANDS="Mayava,Plexit" MODEL_API_KEY=sk-... ./start.sh
+KANDOO_HOST=1.2.3.4 BRANDS="Mayava" MODEL_PROVIDER=claude ANTHROPIC_API_KEY=sk-ant-... ./start.sh
 ```
 آخر کار آدرس پنل (پورت 3200) و رمزها را چاپ می‌کند. رمزها در `.env` همین پوشه هم هست.
 
 ## بعدش
-- کلید مدل را بعداً اضافه کردی: `MODEL_API_KEY=...` را در `.env` بگذار و `docker compose up -d model`.
+- عوض کردن مدل روی سیستمی که بالا است: `MODEL_PROVIDER=claude ANTHROPIC_API_KEY=sk-ant-... bash start.sh` (برگشت: `MODEL_PROVIDER=deepseek MODEL_API_KEY=sk-... bash start.sh`). ربات‌ها از همان لحظه با مدل جدید کار می‌کنند؛ آخر کار کلید را هم امتحان می‌کند.
+- مدل Claude دیگر: `CLAUDE_MODEL=claude-sonnet-5-5` در `.env` و دوباره `bash start.sh`.
   مدل دیگر (OpenAI-compatible): `MODEL_URL` و `KANDOO_MODEL_ID` را هم در `.env` بگذار.
 - برند جدید: به `BRANDS` در `.env` اضافه کن و دوباره `./start.sh`.
 - مهارت ایجنت‌ها را عوض کردی (`../teams/gtm/skills/*.md`): دوباره `./start.sh`؛ ربات‌ها به‌روز می‌شوند.
