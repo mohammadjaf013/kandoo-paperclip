@@ -1,0 +1,99 @@
+# Kandoo GTM team, all in one: Rakazo (the bots' brain), Paperclip (control plane, Persian panel)
+# and the always-on 9-agent GTM team. Only published images, nothing is built.
+# Start it with ./start.sh (it writes .env, starts this file, creates the accounts, installs the team).
+name: kandoo-gtm
+
+include:
+  - rakazo.yml
+
+services:
+  # OpenAI-compatible endpoint for Rakazo: forwards to DeepSeek (or MODEL_URL) when MODEL_API_KEY is
+  # set, otherwise answers as a scripted demo team.
+  model:
+    image: node:22-alpine
+    restart: unless-stopped
+    command: ["node", "/app/server.mjs"]
+    environment:
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_URL: ${MODEL_URL:-https://api.deepseek.com/v1}
+      MODEL_ID: ${KANDOO_MODEL_ID:-deepseek-chat}
+    volumes:
+      - ./model/server.mjs:/app/server.mjs:ro
+    networks: [app]
+
+  paperclip-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: paperclip
+      POSTGRES_PASSWORD: ${PAPERCLIP_DB_PASSWORD:?run ./start.sh}
+      POSTGRES_DB: paperclip
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paperclip -d paperclip"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    volumes:
+      - paperclip-pg:/var/lib/postgresql/data
+    networks: [pcdata]
+
+  paperclip:
+    image: ghcr.io/paperclipai/paperclip:${PAPERCLIP_IMAGE_TAG:-2026.1214.0}
+    command: ["sh", "-c", "node /opt/kandoo/register-adapters.mjs && node /opt/kandoo/ui-fa/install.mjs && exec node server/dist-runtime/index.mjs"]
+    restart: unless-stopped
+    pids_limit: 2048
+    stop_grace_period: 90s
+    ports:
+      - "${PAPERCLIP_BIND:-0.0.0.0}:${PAPERCLIP_PORT:-3200}:3100"
+    environment:
+      DATABASE_URL: postgres://paperclip:${PAPERCLIP_DB_PASSWORD}@paperclip-db:5432/paperclip
+      PORT: "3100"
+      SERVE_UI: "true"
+      PAPERCLIP_DEPLOYMENT_MODE: authenticated
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: private
+      PAPERCLIP_PUBLIC_URL: ${PAPERCLIP_PUBLIC_URL:-http://localhost:3200}
+      PAPERCLIP_AUTH_PUBLIC_BASE_URL: ${PAPERCLIP_PUBLIC_URL:-http://localhost:3200}
+      BETTER_AUTH_TRUSTED_ORIGINS: ${PAPERCLIP_PUBLIC_URL:-http://localhost:3200}
+      BETTER_AUTH_SECRET: ${PAPERCLIP_AUTH_SECRET:?run ./start.sh}
+      PAPERCLIP_TOOL_ACTION_SIGNING_SECRET: ${PAPERCLIP_TOOL_ACTION_SIGNING_SECRET:-}
+      PAPERCLIP_AUTH_DISABLE_SIGN_UP: ${PAPERCLIP_DISABLE_SIGN_UP:-false}
+      PAPERCLIP_API_URL: http://localhost:3100
+      PAPERCLIP_UI_LOCALE: ${PAPERCLIP_UI_LOCALE:-fa}
+      PAPERCLIP_UI_DIR: ${PAPERCLIP_UI_DIR:-rtl}
+      PAPERCLIP_ADMIN_EMAIL: ${PAPERCLIP_ADMIN_EMAIL:-}
+      PAPERCLIP_ADMIN_PASSWORD: ${PAPERCLIP_ADMIN_PASSWORD:-}
+      RAKAZO_URL: http://api:3100
+      RAKAZO_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
+      RAKAZO_OWNER_EMAIL: ${RAKAZO_OWNER_EMAIL:-}
+      RAKAZO_OWNER_PASSWORD: ${RAKAZO_OWNER_PASSWORD:-}
+      KANDOO_MODEL_ID: ${KANDOO_MODEL_ID:-deepseek-chat}
+      BRANDS: ${BRANDS:-}
+      PACE: ${PACE:-1}
+      ALWAYS_ON: ${ALWAYS_ON:-1}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3100/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+    volumes:
+      - paperclip-data:/paperclip
+      - ../../packages/adapters/rakazo:/opt/kandoo/adapters/rakazo:ro
+      - ../register-adapters.mjs:/opt/kandoo/register-adapters.mjs:ro
+      - ../teams.mjs:/opt/kandoo/teams.mjs:ro
+      - ../teams:/opt/kandoo/teams:ro
+      - ../ui-fa:/opt/kandoo/ui-fa:ro
+      - ./init-rakazo.mjs:/opt/kandoo/init-rakazo.mjs:ro
+    networks: [app, pcdata]
+    depends_on:
+      paperclip-db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+volumes:
+  paperclip-pg:
+  paperclip-data:
+
+networks:
+  pcdata:
