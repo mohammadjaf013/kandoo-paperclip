@@ -1,4 +1,6 @@
-/* Kandoo: Persian font for the Paperclip UI (Vazirmatn, SIL OFL 1.1, see Vazirmatn-OFL.txt). */
+/* Kandoo: Persian font and look for the Paperclip UI (Vazirmatn, SIL OFL 1.1, see Vazirmatn-OFL.txt).
+   Everything is scoped to html[lang="fa"], which runtime.js sets, so PAPERCLIP_UI_LOCALE=en gives
+   back the untouched upstream UI. Only tokens and a few generic rules: no component is rebuilt. */
 @font-face {
   font-family: "Vazirmatn";
   src: url("/kandoo/Vazirmatn.woff2") format("woff2-variations"), url("/kandoo/Vazirmatn.woff2") format("woff2");
@@ -9,9 +11,123 @@
 :root {
   --font-sans: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
 }
+
+/* ---- Colours: the Kandoo owner panel's palette (warm paper, green primary), light and dark ---- */
+html[lang="fa"] {
+  --kandoo-green: oklch(0.52 0.12 160);
+  --radius: 0.7rem;
+  --background: oklch(0.985 0.004 95);
+  --foreground: oklch(0.22 0.02 260);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: var(--kandoo-green);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.955 0.006 95);
+  --secondary-foreground: oklch(0.26 0.02 260);
+  --muted: oklch(0.955 0.006 95);
+  --muted-foreground: oklch(0.5 0.02 260);
+  --accent: oklch(0.95 0.012 150);
+  --accent-foreground: oklch(0.26 0.02 260);
+  --border: oklch(0.91 0.008 95);
+  --input: oklch(0.89 0.01 95);
+  --ring: oklch(0.62 0.13 160);
+  --chart-1: oklch(0.55 0.13 160);
+  --chart-2: oklch(0.62 0.15 70);
+  --chart-3: oklch(0.55 0.15 260);
+  --chart-4: oklch(0.6 0.17 330);
+  --chart-5: oklch(0.6 0.12 210);
+  --sidebar: oklch(0.975 0.006 95);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--kandoo-green);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.94 0.035 160);
+  --sidebar-accent-foreground: oklch(0.38 0.1 160);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  /* Live dots, "Live" badges and the owner's chat bubble: Kandoo green instead of blue. */
+  --liveness-blue: oklch(0.52 0.12 160);
+  --bubble-human-bg: var(--liveness-blue);
+  --bubble-human-fg: oklch(0.99 0 0);
+  --bubble-agent: oklch(0.96 0.006 95);
+  --kandoo-card-shadow: 0 1px 2px oklch(0.3 0.02 95 / 6%), 0 4px 14px -6px oklch(0.3 0.02 95 / 10%);
+}
+html[lang="fa"].dark {
+  --kandoo-green: oklch(0.7 0.13 160);
+  --background: oklch(0.17 0.01 260);
+  --foreground: oklch(0.95 0.005 95);
+  --card: oklch(0.21 0.012 260);
+  --popover: oklch(0.21 0.012 260);
+  --primary-foreground: oklch(0.17 0.01 260);
+  --secondary: oklch(0.26 0.012 260);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.26 0.012 260);
+  --muted-foreground: oklch(0.7 0.015 260);
+  --accent: oklch(0.28 0.02 200);
+  --accent-foreground: var(--foreground);
+  --border: oklch(0.3 0.012 260);
+  --input: oklch(0.34 0.012 260);
+  --ring: oklch(0.6 0.12 160);
+  --sidebar: oklch(0.19 0.011 260);
+  --sidebar-primary-foreground: oklch(0.17 0.01 260);
+  --sidebar-accent: oklch(0.3 0.05 165);
+  --sidebar-accent-foreground: oklch(0.9 0.06 160);
+  --bubble-agent: oklch(0.23 0.012 260);
+  --background-alt: oklch(0.15 0.01 260);
+  --kandoo-card-shadow: 0 1px 2px oklch(0 0 0 / 30%);
+}
+/* The chat page sets its own greys; give it the same palette. */
+html[lang="fa"] .coordinator-workspace {
+  --background: oklch(0.985 0.004 95);
+  --card: oklch(1 0 0);
+  --sidebar: oklch(0.975 0.006 95);
+  --sidebar-accent: oklch(0.94 0.035 160);
+  --sidebar-accent-foreground: oklch(0.38 0.1 160);
+  --border: oklch(0.91 0.008 95);
+  --muted: oklch(0.955 0.006 95);
+  --muted-foreground: oklch(0.5 0.02 260);
+  --accent: oklch(0.95 0.012 150);
+  --bubble-human-bg: var(--liveness-blue);
+}
+html[lang="fa"].dark .coordinator-workspace {
+  --background: oklch(0.17 0.01 260);
+  --card: oklch(0.21 0.012 260);
+  --sidebar: oklch(0.19 0.011 260);
+  --sidebar-accent: oklch(0.3 0.05 165);
+  --sidebar-accent-foreground: oklch(0.9 0.06 160);
+  --border: oklch(0.3 0.012 260);
+  --muted: oklch(0.26 0.012 260);
+  --muted-foreground: oklch(0.7 0.015 260);
+  --accent: oklch(0.28 0.02 200);
+}
+
+/* ---- Typography ---- */
 html[lang="fa"], html[lang="fa"] body, html[lang="fa"] button, html[lang="fa"] input,
 html[lang="fa"] select, html[lang="fa"] textarea {
   font-family: "Vazirmatn", ui-sans-serif, system-ui, sans-serif;
+}
+/* Vazirmatn reads smaller than Inter at the same size: half a pixel up on the small steps. */
+html[lang="fa"] {
+  --text-nano: 10.5px;
+  --text-micro: 11.5px;
+  --text-xs: 0.78rem;
+  --text-compact: 13.5px;
+  --text-sm: 0.9rem;
+}
+html[lang="fa"] body {
+  line-height: 1.65;
+  text-rendering: optimizeLegibility;
+}
+/* Letter-spacing pulls Persian letters apart; tight English tracking is dropped. */
+html[lang="fa"] :is(h1, h2, h3, h4, p, span, a, button, label, div) {
+  letter-spacing: 0;
+}
+html[lang="fa"] :is(h1, h2, h3) {
+  line-height: 1.5;
+}
+html[lang="fa"] p {
+  line-height: 1.75;
 }
 html[lang="fa"] code, html[lang="fa"] pre, html[lang="fa"] kbd, html[lang="fa"] .font-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -19,7 +135,66 @@ html[lang="fa"] code, html[lang="fa"] pre, html[lang="fa"] kbd, html[lang="fa"] 
   unicode-bidi: isolate;
 }
 /* Mixed Persian/English text (task titles, bot replies, the composer): each paragraph takes the
-   direction of its first letter, so Persian reads right-to-left and English stays left-to-right. */
-html[lang="fa"] :is(h1, h2, h3, h4, p, li, blockquote, td, th, textarea, input, [contenteditable], .ProseMirror > *) {
+   direction of its first letter, so Persian reads right-to-left and English stays left-to-right.
+   Numbers (.tabular-nums: "$0.00", "5") keep the page direction, so they line up with their labels. */
+html[lang="fa"] :is(h1, h2, h3, h4, p, li, blockquote, td, th, textarea, input, [contenteditable], .ProseMirror > *):not(.tabular-nums) {
   unicode-bidi: plaintext;
+}
+/* ---- Cards, controls and small details ---- */
+html[lang="fa"] :is(.rounded-lg, .rounded-xl).border.bg-card,
+html[lang="fa"] :is(.rounded-lg, .rounded-xl).border:has(> .recharts-responsive-container),
+html[lang="fa"] .rounded-lg.border:has(svg.recharts-surface) {
+  box-shadow: var(--kandoo-card-shadow);
+}
+html[lang="fa"] :is(button, a, [role="button"]) {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: 120ms;
+}
+html[lang="fa"] :focus-visible {
+  outline-color: var(--ring);
+}
+html[lang="fa"] ::selection {
+  background: oklch(0.85 0.08 160 / 60%);
+}
+/* Identifiers (CMP-12) are Latin: keep them left-to-right inside Persian rows. */
+html[lang="fa"] .font-mono, html[lang="fa"] .tabular-nums {
+  unicode-bidi: isolate;
+}
+/* The toolbar's main button ("New task", "New agent") is painted with the text colour upstream;
+   in Kandoo it is the green primary, like the owner panel. */
+html[lang="fa"] [data-canonical-toolbar] button:is([data-toolbar-primary], .design-new-task) {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+html[lang="fa"] [data-canonical-toolbar] button:is([data-toolbar-primary], .design-new-task):hover {
+  background: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+  color: var(--primary-foreground);
+}
+
+/* ---- Right-to-left fixes ---- */
+/* Long titles in lists fade out at their end, which is the left edge in Persian (upstream fades the
+   right edge, which cut off the first letters), and slide the other way when revealed. */
+html[dir="rtl"] .cell-marquee[data-truncated="true"] > .cell-marquee-viewport {
+  mask-image: linear-gradient(to left, var(--cell-marquee-mask-solid) calc(100% - var(--cell-marquee-fade-width)), transparent);
+}
+html[dir="rtl"] .cell-marquee[data-revealing="true"] > .cell-marquee-viewport {
+  mask-image: linear-gradient(to left, transparent, var(--cell-marquee-mask-solid) var(--cell-marquee-fade-width), var(--cell-marquee-mask-solid) calc(100% - var(--cell-marquee-fade-width)), transparent);
+}
+html[dir="rtl"] .cell-marquee[data-reveal-complete="true"] > .cell-marquee-viewport {
+  mask-image: linear-gradient(to left, transparent, var(--cell-marquee-mask-solid) var(--cell-marquee-fade-width));
+}
+html[dir="rtl"] .cell-marquee[data-revealing="true"] > .cell-marquee-viewport > .cell-marquee-content {
+  transform: translateX(calc(var(--cell-marquee-overflow) * 1px));
+}
+html[dir="rtl"] .side-panel-tab-label-fade {
+  -webkit-mask-image: linear-gradient(to left, black calc(100% - var(--side-panel-tab-label-fade-width)), transparent);
+  mask-image: linear-gradient(to left, black calc(100% - var(--side-panel-tab-label-fade-width)), transparent);
+}
+html[dir="rtl"] .agent-pin-row:not(.agent-contact-pin-row):is(:hover, :focus-within) .agent-pin-text {
+  mask-image: linear-gradient(to left, var(--foreground) calc(100% - var(--spacing) * 10), transparent calc(100% - var(--spacing) * 2));
+}
+@media (pointer: coarse) {
+  html[dir="rtl"] .agent-pin-row:not(.agent-contact-pin-row) .agent-pin-text {
+    mask-image: linear-gradient(to left, var(--foreground) calc(100% - var(--spacing) * 10), transparent calc(100% - var(--spacing) * 2));
+  }
 }
