@@ -1,6 +1,7 @@
 import { isTerminalRunStatus, messageText, pickBot, pickSpace, RakazoClient, } from "./rakazo-client.js";
 import { PaperclipApi } from "./paperclip-api.js";
 import { buildBotMessage, parseBotReply } from "./prompt.js";
+import { MAX_HANDOFFS, parseTeamBlocks, pickMember } from "./team.js";
 const str = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const num = (v, d) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const sleep = (ms, signal) => new Promise((resolve) => {
@@ -27,6 +28,9 @@ export function resolveConfig(config, env = process.env) {
         pollMs: Math.max(500, num(config.pollIntervalMs, 2500)),
         writeBack: config.writeBack !== false,
         instructions: str(config.instructions) ?? undefined,
+        team: str(config.team) ?? undefined,
+        briefIssueId: str(config.briefIssueId) ?? undefined,
+        canEditBrief: config.canEditBrief === true,
     };
 }
 function fail(message, code) {
@@ -65,6 +69,34 @@ export async function execute(ctx) {
             await log(`[rakazo] could not read issue ${issueId}: ${err.message}`);
         }
     }
+    // Team members see the brief, recent lessons and the roster on every task.
+    let team = null;
+    let members = [];
+    if (api && cfg.team) {
+        try {
+            const all = await api.agents(ctx.agent.companyId);
+            members = all
+                .filter((a) => a.adapterType === "rakazo" && a.adapterConfig?.team === cfg.team)
+                .filter((a) => !["terminated", "archived"].includes(String(a.status ?? "")))
+                .map((a) => ({ id: a.id, name: a.name, title: a.title ?? null }));
+            let brief = null;
+            let lessons = [];
+            if (cfg.briefIssueId) {
+                const [b, c] = await Promise.all([api.issue(cfg.briefIssueId), api.comments(cfg.briefIssueId, 15)]);
+                brief = b?.description ?? null;
+                lessons = c.map((x) => x.body).reverse();
+            }
+            team = {
+                brief,
+                lessons,
+                roster: members.map((m) => ({ name: m.name, title: m.title, self: m.id === ctx.agent.id })),
+                canEditBrief: cfg.canEditBrief,
+            };
+        }
+        catch (err) {
+            await log(`[rakazo] could not load team context: ${err.message}`);
+        }
+    }
     const text = buildBotMessage({
         wakeReason: str(ctx.context.wakeReason),
         agentName: ctx.agent.name,
@@ -72,6 +104,7 @@ export async function execute(ctx) {
         comments,
         agentId: ctx.agent.id,
         extraInstructions: cfg.instructions,
+        team,
     });
     // 3. Hand it to the bot.
     ctx.onDispatch?.();
@@ -138,7 +171,66 @@ export async function execute(ctx) {
     const finalRun = run;
     const failed = status === "failed" || status === "cancelled";
     const waiting = status === "waiting_input";
-    const { body, disposition } = parseBotReply(reply, waiting ? "blocked" : "in_review");
+    const parsed = parseBotReply(reply, waiting ? "blocked" : "in_review");
+    const disposition = parsed.disposition;
+    let body = parsed.body;
+    // 4b. Team actions: hand work to teammates, share lessons, update the brief.
+    const created = [];
+    if (api && team && !failed) {
+        const blocks = parseTeamBlocks(body);
+        body = blocks.rest;
+        const notes = [];
+        for (const h of blocks.handoffs.slice(0, MAX_HANDOFFS)) {
+            const to = pickMember(members, h.to);
+            if (!to || to.id === ctx.agent.id) {
+                notes.push(`⚠️ هم‌تیمی «${h.to}» پیدا نشد؛ کار «${h.title}» ساخته نشد.`);
+                continue;
+            }
+            try {
+                const from = issue ? ` (از ${issue.identifier ?? issue.title})` : "";
+                const made = await api.createIssue(ctx.agent.companyId, {
+                    title: h.title,
+                    description: `${h.body}\n\n— سپرده‌شده از طرف ${ctx.agent.name}${from}`,
+                    assigneeAgentId: to.id,
+                    parentId: issue?.id ?? null,
+                    priority: h.priority,
+                });
+                created.push(`${made.identifier ?? made.id} → ${to.name}`);
+                await log(`[rakazo] handoff ${made.identifier ?? made.id} -> ${to.name}: ${h.title}`);
+            }
+            catch (err) {
+                notes.push(`⚠️ کار «${h.title}» برای ${to.name} ساخته نشد: ${err.message.slice(0, 200)}`);
+            }
+        }
+        if (blocks.handoffs.length > MAX_HANDOFFS) {
+            notes.push(`⚠️ فقط ${MAX_HANDOFFS} کار اول ساخته شد (${blocks.handoffs.length} درخواست).`);
+        }
+        if (cfg.briefIssueId) {
+            for (const lesson of blocks.lessons) {
+                await api
+                    .comment(cfg.briefIssueId, `📌 ${ctx.agent.name}: ${lesson}`)
+                    .catch((err) => notes.push(`⚠️ درس ثبت نشد: ${err.message.slice(0, 200)}`));
+            }
+            if (blocks.brief) {
+                if (!cfg.canEditBrief)
+                    notes.push("⚠️ فقط مدیر تیم می‌تواند بریف را عوض کند؛ بریف پیشنهادی بالا ثبت نشد.");
+                else {
+                    await api
+                        .setDescription(cfg.briefIssueId, blocks.brief)
+                        .then(() => api.comment(cfg.briefIssueId, `📋 ${ctx.agent.name} بریف را به‌روز کرد.`))
+                        .catch((err) => notes.push(`⚠️ بریف ذخیره نشد: ${err.message.slice(0, 200)}`));
+                    if (!body.includes("📋"))
+                        body = `${body}\n\n📋 بریف برند به‌روز شد.`;
+                    body = body.replace("📋 بریف برند به‌روز شد.", `📋 بریف برند به‌روز شد:\n\n${blocks.brief}`);
+                }
+            }
+        }
+        if (created.length)
+            body = `${body}\n\n**کارهای سپرده‌شده:** ${created.join("، ")}`;
+        if (notes.length)
+            body = `${body}\n\n${notes.join("\n")}`;
+        body = body.trim();
+    }
     // 5. Write the answer back on the issue.
     if (api && issue && cfg.writeBack && !failed) {
         const comment = body || "(ربات جوابی نوشت که متن نداشت.)";
@@ -184,6 +276,7 @@ export async function execute(ctx) {
             threadId,
             disposition,
             reply: body,
+            handoffs: created,
         },
     };
     if (failed) {

@@ -1,0 +1,33 @@
+{
+  "key": "gtm",
+  "name": "تیم GTM",
+  "description": "تیم ۹ نفره‌ی فروش و بازاریابی: پیدا کردن فرصت تا پیگیری، با تأیید مدیر قبل از هر ارسال.",
+  "shared": "skills/gtm-playbook.md",
+  "project": "GTM",
+  "members": [
+    { "key": "lead", "bot": "GTM Lead", "title": "مدیر تیم GTM", "role": "cmo", "skill": "skills/gtm-lead.md",
+      "lead": true, "canEditBrief": true,
+      "routine": { "title": "گزارش هفتگی GTM", "cron": "0 9 * * 6",
+        "description": "گزارش هفتگی تیم را طبق مهارتت بده: قیف، نمره‌ها، چه جواب داد، گلوگاه و تصمیم هفته‌ی بعد (با HANDOFF)." } },
+    { "key": "scout", "bot": "GTM Scout", "title": "شکارچی فرصت", "role": "researcher", "skill": "skills/scout.md",
+      "routine": { "title": "شکار فرصت‌های امروز", "cron": "0 8 * * 6,0,1,2,3",
+        "description": "۵ تا ۱۰ فرصت تازه با نشانه‌ی خرید پیدا کن و برای هر فرصت ۷۰+ به Researcher بده. تکراری نیاور." } },
+    { "key": "researcher", "bot": "GTM Researcher", "title": "محقق حساب", "role": "researcher", "skill": "skills/researcher.md" },
+    { "key": "writer", "bot": "GTM Writer", "title": "نویسنده‌ی پیام", "role": "general", "skill": "skills/writer.md" },
+    { "key": "editor", "bot": "GTM Editor", "title": "ویراستار", "role": "qa", "skill": "skills/editor.md" },
+    { "key": "scorer", "bot": "GTM Scorer", "title": "داور کیفیت (از ۱۰۰)", "role": "qa", "skill": "skills/scorer.md" },
+    { "key": "content", "bot": "GTM Content", "title": "ایجنت محتوا", "role": "cmo", "skill": "skills/content.md",
+      "routine": { "title": "سه پست این هفته", "cron": "0 10 * * 6",
+        "description": "سه پست این هفته را برای کانال‌های بریف بنویس (یکی آموزشی، یکی درد مشتری، یکی شاهد یا نظر)." } },
+    { "key": "ai-search", "bot": "GTM AI Search", "title": "بررسی دیده‌شدن در جست‌وجوی AI", "role": "researcher", "skill": "skills/ai-search.md",
+      "routine": { "title": "سنجش هفتگی دیده‌شدن در جست‌وجوی AI", "cron": "0 11 * * 0",
+        "description": "همان مجموعه سؤال‌ها را دوباره بسنج، با هفته‌ی قبل مقایسه کن و ۳ کار با بیشترین اثر بده." } },
+    { "key": "follow-up", "bot": "GTM Follow-up", "title": "ایجنت پیگیری", "role": "pm", "skill": "skills/follow-up.md",
+      "routine": { "title": "پیگیری‌های امروز", "cron": "30 9 * * 6,0,1,2,3",
+        "description": "پیگیری‌هایی که موعدشان امروز است را آماده کن و گفتگوهای بی‌حرکت را گزارش بده." } }
+  ],
+  "kickoff": {
+    "title": "شروع تیم GTM: بریف برند و کار اول هر نفر",
+    "description": "بریف برند را طبق مهارتت بساز (بلوک BRIEF). بعد با HANDOFF کار اول Scout، Content و AI Search را بده."
+  }
+}
