@@ -69,9 +69,15 @@ export class PaperclipApi {
     }
     createIssue(companyId, input) {
         const body = { status: "todo", ...input };
+        if (input.parentId === undefined)
+            delete body.parentId;
         if (!input.priority)
             delete body.priority;
         return this.call("POST", `/companies/${encodeURIComponent(companyId)}/issues`, body);
+    }
+    async openIssues(companyId) {
+        const out = await this.call("GET", `/companies/${encodeURIComponent(companyId)}/issues?status=todo,in_progress,in_review,blocked&limit=200`);
+        return (Array.isArray(out) ? out : (out?.issues ?? []));
     }
     setDescription(id, description) {
         return this.call("PATCH", `/issues/${encodeURIComponent(id)}`, { description });

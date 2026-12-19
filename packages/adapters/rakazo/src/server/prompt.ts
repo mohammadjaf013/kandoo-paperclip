@@ -1,6 +1,6 @@
 import type { PaperclipComment, PaperclipIssue } from "./paperclip-api.js";
 
-export type Disposition = "done" | "blocked" | "in_review" | "in_progress";
+export type Disposition = "done" | "blocked" | "in_review" | "in_progress" | "idle";
 
 const MAX_DESCRIPTION = 6000;
 const MAX_COMMENT = 1500;
@@ -16,6 +16,9 @@ export interface WakeInfo {
   agentId: string;
   extraInstructions?: string;
   team?: TeamContext | null;
+  /** What the agent does on its own when it wakes with no task (always-on teams). */
+  standingWork?: string;
+  now?: Date;
 }
 
 /** What a team member sees on every task: the brand brief, recent lessons and who is on the team. */
@@ -24,6 +27,8 @@ export interface TeamContext {
   lessons: string[];
   roster: Array<{ name: string; title?: string | null; self: boolean }>;
   canEditBrief: boolean;
+  /** For the lead: the team's open work, so a routine wake can unblock the pipeline on its own. */
+  pipeline?: string[];
 }
 
 const MAX_BRIEF = 8000;
@@ -36,6 +41,7 @@ function teamSection(t: TeamContext): string[] {
     out.push("", "## درس‌های اخیر تیم (جدید به قدیم)");
     for (const l of t.lessons) out.push(`- ${clip(l.replace(/\s*\n\s*/g, " ").trim(), MAX_LESSON)}`);
   }
+  if (t.pipeline?.length) out.push("", "## وضعیت پایپلاین تیم (کارهای باز)", ...t.pipeline);
   out.push("", "## تیم (برای HANDOFF دقیقاً همین اسم‌ها)");
   for (const m of t.roster) out.push(`- ${m.name}${m.title ? ` — ${m.title}` : ""}${m.self ? " (خودت)" : ""}`);
   out.push(
@@ -69,7 +75,22 @@ export function buildBotMessage(w: WakeInfo): string {
       }
     }
   } else {
-    lines.push("", "کار مشخصی به تو سپرده نشده. وضعیت حوزه‌ی خودت را بررسی کن و اگر کاری لازم است انجامش بده.");
+    if (w.standingWork?.trim()) {
+      const when = (w.now ?? new Date()).toLocaleString("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "full", timeStyle: "short" });
+      lines.push(
+        "",
+        `## کار همیشگی تو (بیدارباش خودکار، ${when} به وقت تهران)`,
+        "کاری به تو سپرده نشده، پس کار همیشگی نقشت را انجام بده. تیم شبانه‌روز کار می‌کند و منتظر کسی نمی‌ماند.",
+        "",
+        w.standingWork.trim(),
+        "",
+        "- با درس‌های تیم چک کن چه چیزی را قبلاً انجام داده‌اند تا تکرار نکنی.",
+        "- اگر واقعاً کار ارزشمندی نبود، فقط یک خط دلیل بنویس و خط آخر `STATUS: idle` باشد.",
+        "- اگر کاری کردی، نتیجه‌اش به‌صورت یک کار جدید در پنل ثبت می‌شود؛ خط اول جوابت عنوان آن باشد.",
+      );
+    } else {
+      lines.push("", "کار مشخصی به تو سپرده نشده. وضعیت حوزه‌ی خودت را بررسی کن و اگر کاری لازم است انجامش بده.");
+    }
   }
   if (w.team) lines.push(...teamSection(w.team));
   if (w.extraInstructions?.trim()) lines.push("", w.extraInstructions.trim());
@@ -88,7 +109,7 @@ export function buildBotMessage(w: WakeInfo): string {
   return lines.join("\n");
 }
 
-const STATUS_LINE = /^\s*(?:STATUS|وضعیت)\s*[:：]\s*(done|blocked|in_review|in_progress|review)\s*$/im;
+const STATUS_LINE = /^\s*(?:STATUS|وضعیت)\s*[:：]\s*(done|blocked|in_review|in_progress|review|idle)\s*$/im;
 
 /** Splits the bot's reply into the comment body and the status it asked for. */
 export function parseBotReply(reply: string, fallback: Disposition): { body: string; disposition: Disposition } {

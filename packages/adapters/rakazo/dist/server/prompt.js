@@ -11,6 +11,8 @@ function teamSection(t) {
         for (const l of t.lessons)
             out.push(`- ${clip(l.replace(/\s*\n\s*/g, " ").trim(), MAX_LESSON)}`);
     }
+    if (t.pipeline?.length)
+        out.push("", "## وضعیت پایپلاین تیم (کارهای باز)", ...t.pipeline);
     out.push("", "## تیم (برای HANDOFF دقیقاً همین اسم‌ها)");
     for (const m of t.roster)
         out.push(`- ${m.name}${m.title ? ` — ${m.title}` : ""}${m.self ? " (خودت)" : ""}`);
@@ -44,7 +46,13 @@ export function buildBotMessage(w) {
         }
     }
     else {
-        lines.push("", "کار مشخصی به تو سپرده نشده. وضعیت حوزه‌ی خودت را بررسی کن و اگر کاری لازم است انجامش بده.");
+        if (w.standingWork?.trim()) {
+            const when = (w.now ?? new Date()).toLocaleString("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "full", timeStyle: "short" });
+            lines.push("", `## کار همیشگی تو (بیدارباش خودکار، ${when} به وقت تهران)`, "کاری به تو سپرده نشده، پس کار همیشگی نقشت را انجام بده. تیم شبانه‌روز کار می‌کند و منتظر کسی نمی‌ماند.", "", w.standingWork.trim(), "", "- با درس‌های تیم چک کن چه چیزی را قبلاً انجام داده‌اند تا تکرار نکنی.", "- اگر واقعاً کار ارزشمندی نبود، فقط یک خط دلیل بنویس و خط آخر `STATUS: idle` باشد.", "- اگر کاری کردی، نتیجه‌اش به‌صورت یک کار جدید در پنل ثبت می‌شود؛ خط اول جوابت عنوان آن باشد.");
+        }
+        else {
+            lines.push("", "کار مشخصی به تو سپرده نشده. وضعیت حوزه‌ی خودت را بررسی کن و اگر کاری لازم است انجامش بده.");
+        }
     }
     if (w.team)
         lines.push(...teamSection(w.team));
@@ -53,7 +61,7 @@ export function buildBotMessage(w) {
     lines.push("", "## روش کار", "- همین حالا با ابزارهای خودت کار را انجام بده؛ فقط برنامه ننویس مگر اینکه خواسته شده باشد.", "- کاری که بیرون از کسب‌وکار اثر دارد (انتشار، پیام به مشتری، پرداخت) فقط با تأیید انجام بده.", "- جواب نهایی‌ات کوتاه باشد: چه کردی، نتیجه با عدد، و قدم بعدی. همین جواب به‌عنوان کامنت روی کار ثبت می‌شود.", "- خط آخر جوابت دقیقاً یکی از این‌ها باشد:", "  STATUS: done        (کار تمام شد)", "  STATUS: in_review   (انجام شد و باید مدیر ببیند یا تأیید کند)", "  STATUS: blocked     (گیر کردی؛ بنویس چه چیزی لازم است و از چه کسی)", "  STATUS: in_progress (هنوز ادامه دارد و دفعه‌ی بعد ادامه می‌دهی)");
     return lines.join("\n");
 }
-const STATUS_LINE = /^\s*(?:STATUS|وضعیت)\s*[:：]\s*(done|blocked|in_review|in_progress|review)\s*$/im;
+const STATUS_LINE = /^\s*(?:STATUS|وضعیت)\s*[:：]\s*(done|blocked|in_review|in_progress|review|idle)\s*$/im;
 /** Splits the bot's reply into the comment body and the status it asked for. */
 export function parseBotReply(reply, fallback) {
     const match = reply.match(STATUS_LINE);

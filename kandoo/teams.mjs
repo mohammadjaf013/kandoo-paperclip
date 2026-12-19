@@ -5,8 +5,10 @@
 //     the team learns a new rule),
 //   - one Paperclip agent per bot (rakazo adapter, one run at a time), the lead on top,
 //   - the skills in the company's skill library, attached to their agents (best effort),
+//   - always on: every agent wakes by itself every few minutes (team.json everyMin) and does its
+//     standing work when nothing is assigned; PACE=2 halves the rhythm, ALWAYS_ON=0 turns it off,
 //   - a project for the team, a "brand brief" task the whole team reads on every task, and the
-//     team's routines on Tehran time,
+//     team's routines on Tehran time (only the Lead's weekly report),
 //   - on the first install, a kickoff task for the lead.
 // Idempotent. Runs inside the paperclip container:
 //
@@ -239,6 +241,7 @@ async function install(brand, spaces, companies) {
       briefIssueId: brief.id,
       canEditBrief: !!m.canEditBrief,
       timeoutSec: 1800,
+      ...(m.standing ? { standingWork: m.standing } : {}),
     };
     const lead = team.members.find((x) => x.lead);
     const reportsTo = m.lead ? (ceo?.id ?? null) : (agentFor[lead.key]?.id ?? null);
@@ -249,7 +252,17 @@ async function install(brand, spaces, companies) {
       title: m.title,
       adapterType: "rakazo",
       adapterConfig,
-      runtimeConfig: { heartbeat: { maxConcurrentRuns: 1 } },
+      // Always on: the agent wakes by itself every `everyMin` minutes (ALWAYS_ON=0 turns it off) and
+      // does its standing work when nothing is assigned. One run at a time: one Rakazo thread per bot.
+      runtimeConfig: {
+        heartbeat: {
+          maxConcurrentRuns: 1,
+          enabled: process.env.ALWAYS_ON !== "0" && !!m.everyMin,
+          intervalSec: Math.round((m.everyMin ?? 0) * 60 * Number(process.env.PACE ?? 1)),
+          wakeOnAssignment: true,
+          wakeOnDemand: true,
+        },
+      },
       ...(reportsTo && (!have || have.id !== reportsTo) ? { reportsTo } : {}),
     };
     let agent;
@@ -279,9 +292,10 @@ async function install(brand, spaces, companies) {
   if (process.env.NO_ROUTINES !== "1") {
     const routines = list(await pc("GET", `/api/companies/${company.id}/routines`), "routines");
     for (const m of team.members) {
-      if (!m.routine) continue;
-      if (await ensureRoutine(company.id, project.id, agentFor[m.key].id, m.routine, routines)) {
-        console.log(`${brand}: routine "${m.routine.title}" (${m.routine.cron}, ${TZ}) -> ${m.bot}`);
+      for (const r of [...(m.routines ?? []), ...(m.routine ? [m.routine] : [])]) {
+        if (await ensureRoutine(company.id, project.id, agentFor[m.key].id, r, routines)) {
+          console.log(`${brand}: routine "${r.title}" (${r.cron}, ${TZ}) -> ${m.bot}`);
+        }
       }
     }
   }

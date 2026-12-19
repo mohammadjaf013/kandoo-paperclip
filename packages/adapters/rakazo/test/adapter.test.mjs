@@ -68,6 +68,13 @@ function fakePaperclip() {
         { id: "a3", name: "Other", adapterType: "rakazo", adapterConfig: {}, status: "idle" },
       ] };
     }
+    if (req.method === "GET" && req.url.startsWith("/api/companies/co1/issues?status=")) {
+      return { body: [
+        { id: "x1", identifier: "MAY-20", title: "پیام اول به الف", status: "blocked", assigneeAgentId: "a2", updatedAt: "2026-01-01T00:00:00Z" },
+        { id: "x2", identifier: "MAY-21", title: "کار غیرتیمی", status: "todo", assigneeAgentId: "a3" },
+        { id: "i1", identifier: "MAY-1", title: "خود همین کار", status: "in_progress", assigneeAgentId: "a1" },
+      ] };
+    }
     if (req.method === "POST" && req.url === "/api/companies/co1/issues") { state.created.push(body); return { body: { id: `n${state.created.length}`, identifier: `MAY-${10 + state.created.length}` } }; }
     if (req.method === "GET" && req.url === "/api/issues/brief") return { body: { id: "brief", title: "بریف", description: "ICP: فروشگاه‌های آنلاین تهران", status: "backlog" } };
     if (req.method === "GET" && req.url.startsWith("/api/issues/brief/comments")) return { body: [{ id: "l1", body: "📌 جابینجا منبع خوبی است", createdAt: "2026-12-15T08:00:00Z" }] };
@@ -78,13 +85,14 @@ function fakePaperclip() {
     if (req.method === "POST" && req.url === "/api/issues/i1/checkout") return { body: {} };
     if (req.method === "PATCH" && req.url === "/api/issues/i1") { state.patches.push(body); return { body: {} }; }
     if (req.method === "POST" && req.url === "/api/issues/i1/comments") { state.comments.push(body); return { body: {} }; }
+    if (req.method === "POST" && /^\/api\/issues\/n\d+\/interactions$/.test(req.url)) { state.interactions.push({ on: req.url, ...body }); return { body: {} }; }
     if (req.method === "POST" && req.url === "/api/issues/i1/interactions") { state.interactions.push(body); return { body: {} }; }
     return { status: 404, body: {} };
   };
   return { state, handler };
 }
 
-async function run(reply, finalStatus, extraConfig = {}) {
+async function run(reply, finalStatus, extraConfig = {}, context = { issueId: "i1", wakeReason: "assignment" }) {
   const rk = fakeRakazo({ reply, finalStatus });
   const pc = fakePaperclip();
   const r = await listen(rk.handler);
@@ -96,7 +104,7 @@ async function run(reply, finalStatus, extraConfig = {}) {
       runId: "run1",
       agent: { id: "a1", companyId: "co1", name: "SEO", adapterType: "rakazo", adapterConfig: {} },
       config: { rakazoUrl: r.url, email: "o@x", space: "mayava", bot: "Mayava SEO", paperclipApiUrl: p.url, pollIntervalMs: 500, ...extraConfig },
-      context: { issueId: "i1", wakeReason: "assignment" },
+      context,
       authToken: "jwt",
       onLog: async (_s, c) => { logs.push(c); },
     });
@@ -179,6 +187,7 @@ test("team: the bot sees the brief, lessons and roster; HANDOFF and LESSON block
   assert.match(sent, /GTM Scout — شکارچی فرصت \(خودت\)/);
   assert.doesNotMatch(sent, /Other/);
   assert.doesNotMatch(sent, />>> BRIEF/); // only the lead may edit the brief
+  assert.doesNotMatch(sent, /وضعیت پایپلاین/);
   assert.equal(pc.created.length, 2);
   assert.deepEqual(
     { ...pc.created[0], description: undefined },
@@ -199,9 +208,13 @@ test("team: the bot sees the brief, lessons and roster; HANDOFF and LESSON block
   assert.doesNotMatch(comment, />>>|<<</);
 });
 
-test("team: the lead can replace the brief", async () => {
-  const { pc } = await run(">>> BRIEF\nICP: کافه‌ها\n<<<\nSTATUS: in_progress", "completed", { ...TEAM, canEditBrief: true });
+test("team: the lead can replace the brief and sees the open pipeline", async () => {
+  const { pc, rk } = await run(">>> BRIEF\nICP: کافه‌ها\n<<<\nSTATUS: in_progress", "completed", { ...TEAM, canEditBrief: true });
   assert.deepEqual(pc.briefPatches, [{ description: "ICP: کافه‌ها" }]);
+  const sent = rk.sent[0].text;
+  assert.match(sent, /وضعیت پایپلاین تیم/);
+  assert.match(sent, /\[گیرکرده\] MAY-20 پیام اول به الف — GTM Researcher/);
+  assert.doesNotMatch(sent, /کار غیرتیمی|خود همین کار/);
   assert.match(pc.comments[0].body, /ICP: کافه‌ها/);
 });
 
@@ -230,4 +243,32 @@ test("runs that start together share one Rakazo sign-in", async () => {
   } finally {
     r.server.close();
   }
+});
+
+const STANDING = { ...TEAM, standingWork: "فرصت تازه پیدا کن." };
+const TIMER = { wakeReason: "timer" };
+
+test("always-on: a timer wake with no task does the standing work and records it as a task", async () => {
+  const reply = "۳ فرصت تازه\nجزئیات...\n>>> HANDOFF: Researcher\nعنوان: پرونده‌ی ج\n<<<\nSTATUS: in_review";
+  const { rk, pc } = await run(reply, "completed", STANDING, TIMER);
+  const sent = rk.sent[0].text;
+  assert.match(sent, /کار همیشگی تو/);
+  assert.match(sent, /فرصت تازه پیدا کن\./);
+  assert.match(sent, /STATUS: idle/);
+  assert.equal(pc.created.length, 2);
+  assert.equal(pc.created[0].title, "پرونده‌ی ج");
+  assert.equal("parentId" in pc.created[0] ? pc.created[0].parentId : null, null);
+  assert.equal(pc.created[1].title, "۳ فرصت تازه");
+  assert.equal(pc.created[1].status, "in_review");
+  assert.equal(pc.created[1].assigneeAgentId, "a1");
+  assert.match(pc.created[1].description, /MAY-11 → GTM Researcher/);
+  assert.equal(pc.interactions.length, 1);
+  assert.deepEqual(pc.patches, []);
+});
+
+test("always-on: STATUS: idle records nothing", async () => {
+  const { pc } = await run("کار تازه‌ای نبود.\nSTATUS: idle", "completed", STANDING, TIMER);
+  assert.equal(pc.created.length, 0);
+  assert.deepEqual(pc.patches, []);
+  assert.deepEqual(pc.comments, []);
 });

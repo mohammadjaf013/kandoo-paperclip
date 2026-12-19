@@ -5,26 +5,96 @@
   "shared": "skills/gtm-playbook.md",
   "project": "GTM",
   "members": [
-    { "key": "lead", "bot": "GTM Lead", "title": "مدیر تیم GTM", "role": "cmo", "skill": "skills/gtm-lead.md",
-      "lead": true, "canEditBrief": true,
-      "routine": { "title": "گزارش هفتگی GTM", "cron": "0 9 * * 6",
-        "description": "گزارش هفتگی تیم را طبق مهارتت بده: قیف، نمره‌ها، چه جواب داد، گلوگاه و تصمیم هفته‌ی بعد (با HANDOFF)." } },
-    { "key": "scout", "bot": "GTM Scout", "title": "شکارچی فرصت", "role": "researcher", "skill": "skills/scout.md",
-      "routine": { "title": "شکار فرصت‌های امروز", "cron": "0 8 * * 6,0,1,2,3",
-        "description": "۵ تا ۱۰ فرصت تازه با نشانه‌ی خرید پیدا کن و برای هر فرصت ۷۰+ به Researcher بده. تکراری نیاور." } },
-    { "key": "researcher", "bot": "GTM Researcher", "title": "محقق حساب", "role": "researcher", "skill": "skills/researcher.md" },
-    { "key": "writer", "bot": "GTM Writer", "title": "نویسنده‌ی پیام", "role": "general", "skill": "skills/writer.md" },
-    { "key": "editor", "bot": "GTM Editor", "title": "ویراستار", "role": "qa", "skill": "skills/editor.md" },
-    { "key": "scorer", "bot": "GTM Scorer", "title": "داور کیفیت (از ۱۰۰)", "role": "qa", "skill": "skills/scorer.md" },
-    { "key": "content", "bot": "GTM Content", "title": "ایجنت محتوا", "role": "cmo", "skill": "skills/content.md",
-      "routine": { "title": "سه پست این هفته", "cron": "0 10 * * 6",
-        "description": "سه پست این هفته را برای کانال‌های بریف بنویس (یکی آموزشی، یکی درد مشتری، یکی شاهد یا نظر)." } },
-    { "key": "ai-search", "bot": "GTM AI Search", "title": "بررسی دیده‌شدن در جست‌وجوی AI", "role": "researcher", "skill": "skills/ai-search.md",
-      "routine": { "title": "سنجش هفتگی دیده‌شدن در جست‌وجوی AI", "cron": "0 11 * * 0",
-        "description": "همان مجموعه سؤال‌ها را دوباره بسنج، با هفته‌ی قبل مقایسه کن و ۳ کار با بیشترین اثر بده." } },
-    { "key": "follow-up", "bot": "GTM Follow-up", "title": "ایجنت پیگیری", "role": "pm", "skill": "skills/follow-up.md",
-      "routine": { "title": "پیگیری‌های امروز", "cron": "30 9 * * 6,0,1,2,3",
-        "description": "پیگیری‌هایی که موعدشان امروز است را آماده کن و گفتگوهای بی‌حرکت را گزارش بده." } }
+    {
+      "key": "lead",
+      "bot": "GTM Lead",
+      "title": "مدیر تیم GTM",
+      "role": "cmo",
+      "skill": "skills/gtm-lead.md",
+      "lead": true,
+      "canEditBrief": true,
+      "routines": [
+        {
+          "title": "گزارش هفتگی GTM",
+          "cron": "0 9 * * 6",
+          "description": "گزارش هفتگی تیم را طبق مهارتت بده: قیف، نمره‌ها، چه جواب داد، گلوگاه و تصمیم هفته‌ی بعد (با HANDOFF)."
+        }
+      ],
+      "everyMin": 60,
+      "standing": "بازبینی پایپلاین (بالای کار آمده): هر کار گیرکرده یا بیش از یک روز بی‌تغییر را با HANDOFF باز کن، اگر پایپلاین خالی است به Scout زاویه‌ی تازه بده، و اگر بریف خالی یا کهنه است BRIEF بنویس. کارهای منتظر تأیید مدیر را در چند خط خلاصه کن."
+    },
+    {
+      "key": "scout",
+      "bot": "GTM Scout",
+      "title": "شکارچی فرصت",
+      "role": "researcher",
+      "skill": "skills/scout.md",
+      "everyMin": 30,
+      "standing": "شکار ادامه‌دار: ۳ تا ۵ فرصت تازه با نشانه‌ی خرید پیدا کن (هر بار یک نشانه یا منبع دیگر را امتحان کن) و برای هر فرصت ۷۰+ به Researcher بده. شرکتی که در درس‌ها یا کارهای باز هست را تکرار نکن."
+    },
+    {
+      "key": "researcher",
+      "bot": "GTM Researcher",
+      "title": "محقق حساب",
+      "role": "researcher",
+      "skill": "skills/researcher.md",
+      "everyMin": 180,
+      "standing": "اگر کار باز نداری: یکی از رقبای اصلی بریف را عمیق‌تر بررسی کن (قیمت، پیام، مشتری‌ها، ضعف‌ها) و نکته‌های به‌دردبخور را LESSON کن."
+    },
+    {
+      "key": "writer",
+      "bot": "GTM Writer",
+      "title": "نویسنده‌ی پیام",
+      "role": "general",
+      "skill": "skills/writer.md",
+      "everyMin": 240,
+      "standing": "اگر کار باز نداری: از روی درس‌ها و بریف یک قالب پیام تازه برای یکی از مشکل‌های بریف بنویس و به Editor بده تا تیم بانک پیام آماده داشته باشد."
+    },
+    {
+      "key": "editor",
+      "bot": "GTM Editor",
+      "title": "ویراستار",
+      "role": "qa",
+      "skill": "skills/editor.md",
+      "everyMin": 240,
+      "standing": "اگر کار باز نداری: آخرین درس‌ها را بخوان و اگر الگوی غلط تکراری در متن‌ها هست، یک LESSON کوتاه برای Writer و Content بنویس. وگرنه STATUS: idle."
+    },
+    {
+      "key": "scorer",
+      "bot": "GTM Scorer",
+      "title": "داور کیفیت (از ۱۰۰)",
+      "role": "qa",
+      "skill": "skills/scorer.md",
+      "everyMin": 240,
+      "standing": "اگر کار باز نداری: از درس‌ها ببین رایج‌ترین ایراد پیام‌ها چه بوده و یک LESSON مشخص برای Writer بنویس. وگرنه STATUS: idle."
+    },
+    {
+      "key": "content",
+      "bot": "GTM Content",
+      "title": "ایجنت محتوا",
+      "role": "cmo",
+      "skill": "skills/content.md",
+      "everyMin": 120,
+      "standing": "پست بعدی را آماده کن: یک پست کامل برای کانال اول بریف، روی ستونی که این هفته کمتر کار شده (از درس‌ها ببین). روزی بیش از ۲ پست آماده نکن. STATUS: in_review تا مدیر تأیید و منتشر کند."
+    },
+    {
+      "key": "ai-search",
+      "bot": "GTM AI Search",
+      "title": "بررسی دیده‌شدن در جست‌وجوی AI",
+      "role": "researcher",
+      "skill": "skills/ai-search.md",
+      "everyMin": 360,
+      "standing": "روزی یک بار سنجش دیده‌شدن را با همان مجموعه سؤال‌ها تکرار کن (اگر امروز انجام شده، STATUS: idle) و تغییر نسبت به دفعه‌ی قبل و ۳ کار با بیشترین اثر را بده."
+    },
+    {
+      "key": "follow-up",
+      "bot": "GTM Follow-up",
+      "title": "ایجنت پیگیری",
+      "role": "pm",
+      "skill": "skills/follow-up.md",
+      "everyMin": 60,
+      "standing": "گفتگوها و پیام‌های تأییدشده را مرور کن: پیگیری‌هایی که موعدشان رسیده را آماده کن و گفتگوهای بی‌حرکت را به Lead گزارش بده. اگر چیزی موعد نداشت، STATUS: idle."
+    }
   ],
   "kickoff": {
     "title": "شروع تیم GTM: بریف برند و کار اول هر نفر",

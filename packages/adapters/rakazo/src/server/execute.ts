@@ -34,6 +34,7 @@ export interface ResolvedConfig {
   pollMs: number;
   writeBack: boolean;
   instructions?: string;
+  standingWork?: string;
   /** Team key (e.g. "gtm"): turns on HANDOFF / LESSON / BRIEF and the shared brief. */
   team?: string;
   briefIssueId?: string;
@@ -57,10 +58,31 @@ export function resolveConfig(config: Record<string, unknown>, env = process.env
     pollMs: Math.max(500, num(config.pollIntervalMs, 2500)),
     writeBack: config.writeBack !== false,
     instructions: str(config.instructions) ?? undefined,
+    standingWork: str(config.standingWork) ?? undefined,
     team: str(config.team) ?? undefined,
     briefIssueId: str(config.briefIssueId) ?? undefined,
     canEditBrief: config.canEditBrief === true,
   };
+}
+
+const STATUS_FA: Record<string, string> = { todo: "در صف", in_progress: "در حال انجام", in_review: "منتظر تأیید مدیر", blocked: "گیرکرده" };
+
+/** Open team tasks, oldest first per status, with how long each has waited. */
+async function pipelineSummary(api: PaperclipApi, companyId: string, members: TeamMember[], skipId?: string) {
+  const names = new Map(members.map((m) => [m.id, m.name]));
+  const open = (await api.openIssues(companyId)).filter((i) => i.assigneeAgentId && names.has(i.assigneeAgentId) && i.id !== skipId);
+  if (!open.length) return ["(هیچ کار بازی نیست؛ پایپلاین خالی است.)"];
+  const days = (at?: string) => (at ? Math.floor((Date.now() - Date.parse(at)) / 86_400_000) : 0);
+  const lines: string[] = [];
+  const counts = ["todo", "in_progress", "in_review", "blocked"].map((s) => `${STATUS_FA[s]}: ${open.filter((i) => i.status === s).length}`);
+  lines.push(counts.join(" | "));
+  for (const status of ["blocked", "in_review", "todo", "in_progress"]) {
+    const items = open.filter((i) => i.status === status).sort((a, b) => (a.updatedAt ?? "").localeCompare(b.updatedAt ?? ""));
+    for (const i of items.slice(0, 8)) {
+      lines.push(`- [${STATUS_FA[status]}] ${i.identifier ?? ""} ${i.title} — ${names.get(i.assigneeAgentId!)}، ${days(i.updatedAt)} روز بی‌تغییر`);
+    }
+  }
+  return lines;
 }
 
 function fail(message: string, code: string): AdapterExecutionResult {
@@ -121,7 +143,9 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         brief = b?.description ?? null;
         lessons = c.map((x) => x.body).reverse();
       }
+      const pipeline = cfg.canEditBrief ? await pipelineSummary(api, ctx.agent.companyId, members, issue?.id) : undefined;
       team = {
+        pipeline,
         brief,
         lessons,
         roster: members.map((m) => ({ name: m.name, title: m.title, self: m.id === ctx.agent.id })),
@@ -140,6 +164,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     agentId: ctx.agent.id,
     extraInstructions: cfg.instructions,
     team,
+    standingWork: cfg.standingWork,
   });
 
   // 3. Hand it to the bot.
@@ -264,11 +289,36 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
     body = body.trim();
   }
 
+  // 4c. Work the agent started on its own (always-on wake, no task): record it as a task of its own
+  // so the board sees it and can approve it. Created already in its final status, so it does not
+  // wake the agent again.
+  if (api && team && !issue && cfg.writeBack && !failed && disposition !== "idle" && body.trim()) {
+    try {
+      const title = body.split("\n").find((l) => l.trim())!.replace(/^[#*\s]+|[*\s]+$/g, "").slice(0, 150);
+      const status = disposition === "in_progress" ? "done" : disposition;
+      const made = await api.createIssue(ctx.agent.companyId, {
+        title: title || `${ctx.agent.name}: کار خودجوش`,
+        description: body,
+        assigneeAgentId: ctx.agent.id,
+        status,
+        parentId: null,
+      });
+      await log(`[rakazo] own work recorded as ${made.identifier ?? made.id} (${status})`);
+      if (status === "in_review") {
+        await api.requestReview(made.id, ctx.runId, "ربات این کار را خودش انجام داد (توضیح کار). تأیید می‌کنی؟").catch(() => undefined);
+      }
+    } catch (err) {
+      await log(`[rakazo] could not record own work: ${(err as Error).message}`);
+    }
+  }
+
   // 5. Write the answer back on the issue.
   if (api && issue && cfg.writeBack && !failed) {
     const comment = body || "(ربات جوابی نوشت که متن نداشت.)";
     try {
-      if (disposition === "in_progress") {
+      if (disposition === "idle") {
+        await api.comment(issue.id, comment);
+      } else if (disposition === "in_progress") {
         await api.comment(issue.id, comment);
       } else if (disposition === "in_review") {
         await api.comment(issue.id, comment);
