@@ -30,6 +30,7 @@ ask BRANDS "Brands (comma-separated)" Mayava
 if ! has MODEL_API_KEY && [ -z "${MODEL_API_KEY:-}" ] && [ -t 0 ]; then
   read -r -p "DeepSeek API key (empty = demo mode): " MODEL_API_KEY || true
 fi
+MODEL_API_KEY=$(printf '%s' "${MODEL_API_KEY:-}" | tr -d '\r\n ')
 [ -n "${MODEL_API_KEY:-}" ] && { grep -v "^MODEL_API_KEY=" .env > .env.tmp || true; mv .env.tmp .env; echo "MODEL_API_KEY=$MODEL_API_KEY" >> .env; }
 grep -q "^MODEL_API_KEY=" .env || echo "MODEL_API_KEY=" >> .env
 host=$(get KANDOO_HOST)
@@ -128,7 +129,11 @@ for b in "${list[@]}"; do
   dc exec -T paperclip node /opt/kandoo/teams.mjs gtm "$b"
 done
 
-mode="real model ($(get KANDOO_MODEL_ID))"; [ -z "$(get MODEL_API_KEY)" ] && mode="DEMO (no MODEL_API_KEY: scripted answers)"
+mode="real model ($(get KANDOO_MODEL_ID))"; [ -z "$(get MODEL_API_KEY)" ] && mode="DEMO (no MODEL_API_KEY: bots do not think; rerun bash start.sh and enter the DeepSeek key)"
+if [ -n "$(get MODEL_API_KEY)" ]; then
+  printf "checking the model key... "
+  dc exec -T model node -e "fetch('http://127.0.0.1:8080/v1/chat/completions',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:'x',messages:[{role:'user',content:'say ok'}],max_tokens:5})}).then(async r=>{const t=await r.text();console.log(r.ok?'ok':'FAILED '+r.status+': '+t.slice(0,200));process.exit(r.ok?0:1)}).catch(e=>{console.log('FAILED: '+e.message);process.exit(1)})" || mode="$mode -- KEY CHECK FAILED, see above"
+fi
 cat <<DONE
 
 Kandoo GTM is running, always on. Model: $mode
